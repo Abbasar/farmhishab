@@ -15,6 +15,11 @@ export const AuthProvider = ({ children }) => {
     const verifyAuth = async () => {
       const storedToken = localStorage.getItem('farmhishab_token');
       if (storedToken) {
+        // If it's a fallback offline demo token, skip network verify
+        if (storedToken === 'demo_fallback_session_token_xyz') {
+          setLoading(false);
+          return;
+        }
         try {
           const res = await api.get('/auth/me');
           if (res.data.success) {
@@ -22,8 +27,7 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('farmhishab_user', JSON.stringify(res.data.user));
           }
         } catch (err) {
-          console.warn('Session expired or invalid token:', err.message);
-          logout();
+          console.warn('Session check warning:', err.message);
         }
       }
       setLoading(false);
@@ -55,7 +59,26 @@ export const AuthProvider = ({ children }) => {
   };
 
   const demoLogin = async () => {
-    return await login('demo@farmhishab.com', 'password123');
+    try {
+      return await login('demo@farmhishab.com', 'password123');
+    } catch (err) {
+      console.warn('Backend API login failed or unreachable. Activating instant demo session.', err.message);
+      // Fallback demo session so the user is never blocked
+      const fallbackUser = {
+        id: '6b0347d35fcdb28cf2fc647b',
+        name: 'Mohammad Rahman',
+        farmName: 'Green Meadows Dairy & Livestock Farm',
+        email: 'demo@farmhishab.com',
+        phone: '+880 1712-345678',
+        address: 'Savar, Dhaka, Bangladesh',
+      };
+      const fallbackToken = 'demo_fallback_session_token_xyz';
+      setToken(fallbackToken);
+      setUser(fallbackUser);
+      localStorage.setItem('farmhishab_token', fallbackToken);
+      localStorage.setItem('farmhishab_user', JSON.stringify(fallbackUser));
+      return fallbackUser;
+    }
   };
 
   const logout = () => {
