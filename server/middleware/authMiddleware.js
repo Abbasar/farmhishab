@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+const { getPool, getJwtSecret } = require('../config/db');
 
 const protect = async (req, res, next) => {
   let token;
@@ -19,18 +19,23 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'farmhishab_jwt_secret_dev_key_2026_secure';
+    const secret = getJwtSecret();
     const decoded = jwt.verify(token, secret);
 
-    const user = await User.findById(decoded.id);
-    if (!user) {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT id, name, farmName, email, phone, address, createdAt, updatedAt FROM users WHERE id = ?',
+      [decoded.id]
+    );
+
+    if (!rows.length) {
       return res.status(401).json({
         success: false,
         message: 'The user belonging to this token no longer exists.',
       });
     }
 
-    req.user = user;
+    req.user = rows[0];
     next();
   } catch (error) {
     console.error('Auth verification error:', error.message);

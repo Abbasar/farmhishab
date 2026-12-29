@@ -1,11 +1,9 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+const bcrypt = require('bcryptjs');
+const { getPool, getJwtSecret } = require('../config/db');
 
 const generateToken = (id) => {
-  const secret = process.env.JWT_SECRET || 'farmhishab_jwt_secret_dev_key_2026_secure';
-  return jwt.sign({ id }, secret, {
-    expiresIn: '30d',
-  });
+  return jwt.sign({ id }, getJwtSecret(), { expiresIn: '30d' });
 };
 
 // @desc    Register a new farm owner
@@ -14,36 +12,45 @@ const generateToken = (id) => {
 exports.register = async (req, res, next) => {
   try {
     const { name, farmName, email, password, phone, address } = req.body;
+    if (!name || !farmName || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide name, farmName, email, and password',
+      });
+    }
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
+    const pool = getPool();
+    const cleanEmail = email.trim().toLowerCase();
+
+    const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [cleanEmail]);
+    if (existing.length > 0) {
       return res.status(400).json({
         success: false,
         message: 'A user with this email already exists',
       });
     }
 
-    const user = await User.create({
-      name,
-      farmName,
-      email,
-      password,
-      phone: phone || '',
-      address: address || '',
-    });
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
 
-    const token = generateToken(user._id);
+    const [result] = await pool.query(
+      'INSERT INTO users (name, farmName, email, password, phone, address) VALUES (?, ?, ?, ?, ?, ?)',
+      [name.trim(), farmName.trim(), cleanEmail, hashedPassword, phone || '', address || '']
+    );
+
+    const userId = result.insertId;
+    const token = generateToken(userId);
 
     res.status(201).json({
       success: true,
       token,
       user: {
-        id: user._id,
-        name: user.name,
-        farmName: user.farmName,
-        email: user.email,
-        phone: user.phone,
-        address: user.address,
+        id: userId,
+        name: name.trim(),
+        farmName: farmName.trim(),
+        email: cleanEmail,
+        phone: phone || '',
+        address: address || '',
       },
     });
   } catch (error) {
@@ -57,7 +64,6 @@ exports.register = async (req, res, next) => {
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-
     if (!email || !password) {
       return res.status(400).json({
         success: false,
@@ -65,15 +71,23 @@ exports.login = async (req, res, next) => {
       });
     }
 
-    const user = await User.findOne({ email }).select('+password');
-    if (!user) {
+    const pool = getPool();
+    const cleanEmail = email.trim().toLowerCase();
+
+    const [rows] = await pool.query(
+      'SELECT id, name, farmName, email, password, phone, address FROM users WHERE email = ?',
+      [cleanEmail]
+    );
+
+    if (!rows.length) {
       return res.status(401).json({
         success: false,
         message: 'Invalid credentials',
       });
     }
 
-    const isMatch = await user.matchPassword(password);
+    const user = rows[0];
+    const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -81,13 +95,13 @@ exports.login = async (req, res, next) => {
       });
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user.id);
 
     res.status(200).json({
       success: true,
       token,
       user: {
-        id: user._id,
+        id: user.id,
         name: user.name,
         farmName: user.farmName,
         email: user.email,
@@ -105,16 +119,15 @@ exports.login = async (req, res, next) => {
 // @access  Private
 exports.getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id);
     res.status(200).json({
       success: true,
       user: {
-        id: user._id,
-        name: user.name,
-        farmName: user.farmName,
-        email: user.email,
-        phone: user.phone,
-        address: user.address,
+        id: req.user.id,
+        name: req.user.name,
+        farmName: req.user.farmName,
+        email: req.user.email,
+        phone: req.user.phone,
+        address: req.user.address,
       },
     });
   } catch (error) {
@@ -127,28 +140,22 @@ exports.getMe = async (req, res, next) => {
 // @access  Private
 exports.updateProfile = async (req, res, next) => {
   try {
-    const fieldsToUpdate = {
-      name: req.body.name,
-      farmName: req.body.farmName,
-      phone: req.body.phone,
-      address: req.body.address,
-    };
+    const pool = getPool();
+    const { name, farmName, phone, address } = req.body;
 
-    const user = await User.findByIdAndUpdate(req.user.id, fieldsToUpdate, {
-      new: true,
-      runValidators: true,
-    });
+    await pool.query(
+      'UPDATE users SET name = COALESCE(?, name), farmName = COALESCE(?, farmName), phone = COALESCE(?, phone), address = COALESCE(?, address) WHERE id = ?',
+      [name, farmName, phone, address, req.user.id]
+    );
+
+    const [rows] = await pool.query(
+      'SELECT id, name, farmName, email, phone, address FROM users WHERE id = ?',
+      [req.user.id]
+    );
 
     res.status(200).json({
       success: true,
-      user: {
-        id: user._id,
-        name: user.name,
-        farmName: user.farmName,
-        email: user.email,
-        phone: user.phone,
-        address: user.address,
-      },
+      user: rows[0],
     });
   } catch (error) {
     next(error);

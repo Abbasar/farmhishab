@@ -1,43 +1,76 @@
-const Transaction = require('../models/Transaction');
+const { getPool } = require('../config/db');
+
+function formatTransaction(row) {
+  return {
+    id: row.id,
+    _id: String(row.id),
+    owner: row.ownerId,
+    type: row.type,
+    category: row.category,
+    amount: Number(row.amount),
+    date: row.date,
+    paymentMethod: row.paymentMethod,
+    relatedAnimal: row.relatedAnimalId
+      ? row.animalTagId
+        ? {
+            _id: String(row.relatedAnimalId),
+            tagId: row.animalTagId,
+            name: row.animalName,
+            species: row.animalSpecies,
+          }
+        : String(row.relatedAnimalId)
+      : null,
+    reference: row.reference,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
 
 // @desc    Get all transactions with filtering
 // @route   GET /api/transactions
 // @access  Private
 exports.getTransactions = async (req, res, next) => {
   try {
+    const pool = getPool();
     const { type, category, startDate, endDate, search } = req.query;
-    let query = { owner: req.user.id };
+
+    let sql = `
+      SELECT t.*, a.tagId AS animalTagId, a.name AS animalName, a.species AS animalSpecies
+      FROM transactions t
+      LEFT JOIN animals a ON t.relatedAnimalId = a.id
+      WHERE t.ownerId = ?
+    `;
+    const params = [req.user.id];
 
     if (type && (type === 'income' || type === 'expense')) {
-      query.type = type;
+      sql += ' AND t.type = ?';
+      params.push(type);
     }
-
     if (category && category !== 'all') {
-      query.category = category;
+      sql += ' AND t.category = ?';
+      params.push(category);
     }
-
-    if (startDate || endDate) {
-      query.date = {};
-      if (startDate) {
-        query.date.$gte = new Date(startDate);
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        query.date.$lte = end;
-      }
+    if (startDate) {
+      sql += ' AND t.date >= ?';
+      params.push(new Date(startDate));
     }
-
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      sql += ' AND t.date <= ?';
+      params.push(end);
+    }
     if (search) {
-      query.$or = [
-        { notes: { $regex: search, $options: 'i' } },
-        { reference: { $regex: search, $options: 'i' } },
-      ];
+      sql += ' AND (t.notes LIKE ? OR t.reference LIKE ?)';
+      const like = `%${search}%`;
+      params.push(like, like);
     }
 
-    const transactions = await Transaction.find(query)
-      .populate('relatedAnimal', 'tagId name species')
-      .sort({ date: -1, createdAt: -1 });
+    sql += ' ORDER BY t.date DESC, t.createdAt DESC';
+
+    const [rows] = await pool.query(sql, params);
+    const transactions = rows.map(formatTransaction);
 
     res.status(200).json({
       success: true,
@@ -54,12 +87,16 @@ exports.getTransactions = async (req, res, next) => {
 // @access  Private
 exports.getTransactionById = async (req, res, next) => {
   try {
-    const transaction = await Transaction.findOne({
-      _id: req.params.id,
-      owner: req.user.id,
-    }).populate('relatedAnimal', 'tagId name species');
+    const pool = getPool();
+    const [rows] = await pool.query(
+      `SELECT t.*, a.tagId AS animalTagId, a.name AS animalName, a.species AS animalSpecies
+       FROM transactions t
+       LEFT JOIN animals a ON t.relatedAnimalId = a.id
+       WHERE t.id = ? AND t.ownerId = ?`,
+      [req.params.id, req.user.id]
+    );
 
-    if (!transaction) {
+    if (!rows.length) {
       return res.status(404).json({
         success: false,
         message: 'Transaction not found',
@@ -68,7 +105,7 @@ exports.getTransactionById = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: transaction,
+      data: formatTransaction(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -80,6 +117,7 @@ exports.getTransactionById = async (req, res, next) => {
 // @access  Private
 exports.createTransaction = async (req, res, next) => {
   try {
+    const pool = getPool();
     const {
       type,
       category,
@@ -91,21 +129,27 @@ exports.createTransaction = async (req, res, next) => {
       notes,
     } = req.body;
 
-    const transaction = await Transaction.create({
-      owner: req.user.id,
-      type,
-      category,
-      amount: Number(amount),
-      date: date ? new Date(date) : new Date(),
-      paymentMethod: paymentMethod || 'cash',
-      relatedAnimal: relatedAnimal || null,
-      reference: reference || '',
-      notes: notes || '',
-    });
+    const [result] = await pool.query(
+      `INSERT INTO transactions (ownerId, type, category, amount, date, paymentMethod, relatedAnimalId, reference, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        type,
+        category,
+        Number(amount),
+        date ? new Date(date) : new Date(),
+        paymentMethod || 'cash',
+        relatedAnimal ? Number(relatedAnimal) : null,
+        reference || '',
+        notes || '',
+      ]
+    );
+
+    const [rows] = await pool.query('SELECT * FROM transactions WHERE id = ?', [result.insertId]);
 
     res.status(201).json({
       success: true,
-      data: transaction,
+      data: formatTransaction(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -117,34 +161,42 @@ exports.createTransaction = async (req, res, next) => {
 // @access  Private
 exports.updateTransaction = async (req, res, next) => {
   try {
-    let transaction = await Transaction.findOne({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const [existingRows] = await pool.query(
+      'SELECT * FROM transactions WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!transaction) {
+    if (!existingRows.length) {
       return res.status(404).json({
         success: false,
         message: 'Transaction not found',
       });
     }
 
-    transaction = await Transaction.findByIdAndUpdate(
-      req.params.id,
-      {
-        ...req.body,
-        amount: req.body.amount ? Number(req.body.amount) : transaction.amount,
-        date: req.body.date ? new Date(req.body.date) : transaction.date,
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
+    const existing = existingRows[0];
+    await pool.query(
+      `UPDATE transactions SET
+        type = ?, category = ?, amount = ?, date = ?, paymentMethod = ?, reference = ?, notes = ?
+       WHERE id = ? AND ownerId = ?`,
+      [
+        req.body.type || existing.type,
+        req.body.category || existing.category,
+        req.body.amount !== undefined ? Number(req.body.amount) : existing.amount,
+        req.body.date ? new Date(req.body.date) : existing.date,
+        req.body.paymentMethod || existing.paymentMethod,
+        req.body.reference !== undefined ? req.body.reference : existing.reference,
+        req.body.notes !== undefined ? req.body.notes : existing.notes,
+        req.params.id,
+        req.user.id,
+      ]
     );
+
+    const [rows] = await pool.query('SELECT * FROM transactions WHERE id = ?', [req.params.id]);
 
     res.status(200).json({
       success: true,
-      data: transaction,
+      data: formatTransaction(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -156,12 +208,13 @@ exports.updateTransaction = async (req, res, next) => {
 // @access  Private
 exports.deleteTransaction = async (req, res, next) => {
   try {
-    const transaction = await Transaction.findOneAndDelete({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const [result] = await pool.query(
+      'DELETE FROM transactions WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!transaction) {
+    if (result.affectedRows === 0) {
       return res.status(404).json({
         success: false,
         message: 'Transaction not found',
@@ -182,17 +235,22 @@ exports.deleteTransaction = async (req, res, next) => {
 // @access  Private
 exports.getFinancialSummary = async (req, res, next) => {
   try {
-    const transactions = await Transaction.find({ owner: req.user.id });
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT type, category, amount FROM transactions WHERE ownerId = ?',
+      [req.user.id]
+    );
 
     let totalIncome = 0;
     let totalExpense = 0;
     const categoryTotals = {};
 
-    transactions.forEach((tx) => {
+    rows.forEach((tx) => {
+      const amt = Number(tx.amount);
       if (tx.type === 'income') {
-        totalIncome += tx.amount;
+        totalIncome += amt;
       } else {
-        totalExpense += tx.amount;
+        totalExpense += amt;
       }
 
       if (!categoryTotals[tx.category]) {
@@ -203,7 +261,7 @@ exports.getFinancialSummary = async (req, res, next) => {
           count: 0,
         };
       }
-      categoryTotals[tx.category].total += tx.amount;
+      categoryTotals[tx.category].total += amt;
       categoryTotals[tx.category].count += 1;
     });
 
@@ -216,7 +274,7 @@ exports.getFinancialSummary = async (req, res, next) => {
         totalExpense: Number(totalExpense.toFixed(2)),
         netBalance: Number(netBalance.toFixed(2)),
         categoryBreakdown: Object.values(categoryTotals),
-        transactionCount: transactions.length,
+        transactionCount: rows.length,
       },
     });
   } catch (error) {

@@ -1,28 +1,206 @@
-const mongoose = require('mongoose');
+const fs = require('fs');
+const path = require('path');
+const mysql = require('mysql2/promise');
 
-let isConnected = false;
+let pool = null;
+let schemaInitialized = false;
 
-const connectDB = async () => {
-  const uri = process.env.MONGO_URI || 'mongodb://localhost:27017/farmhishab';
-
-  if (isConnected && mongoose.connection.readyState === 1) {
-    return mongoose.connection;
+function loadDbConfig() {
+  const jsonPath = path.join(__dirname, 'db.json');
+  if (fs.existsSync(jsonPath)) {
+    const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    return {
+      host: raw.host || 'localhost',
+      port: Number(raw.port) || 3306,
+      database: raw.database,
+      user: raw.user,
+      password: raw.password,
+      jwtSecret: raw.jwtSecret || process.env.JWT_SECRET,
+    };
   }
 
-  try {
-    const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
-      bufferCommands: false,
+  return {
+    host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT) || 3306,
+    database: process.env.DB_NAME || 'farmhishab',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    jwtSecret: process.env.JWT_SECRET,
+  };
+}
+
+function getJwtSecret() {
+  const cfg = loadDbConfig();
+  return cfg.jwtSecret || process.env.JWT_SECRET || 'farmhishab_jwt_secret_dev_key_2026_secure';
+}
+
+function getPool() {
+  if (!pool) {
+    const cfg = loadDbConfig();
+    pool = mysql.createPool({
+      host: cfg.host,
+      port: cfg.port,
+      database: cfg.database,
+      user: cfg.user,
+      password: cfg.password,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      decimalNumbers: true,
     });
-    isConnected = true;
-    console.log(`[MongoDB] Connected: ${conn.connection.host}/${conn.connection.name}`);
-    return conn;
-  } catch (error) {
-    console.error(`[MongoDB] Connection error: ${error.message}`);
-    // In serverless or disconnected mode, don't necessarily crash immediately
-    // Allow error handler or route to report database issue
-    throw error;
   }
-};
+  return pool;
+}
 
-module.exports = connectDB;
+async function initSchema() {
+  if (schemaInitialized) return;
+  const p = getPool();
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(150) NOT NULL,
+      farmName VARCHAR(200) NOT NULL,
+      email VARCHAR(190) NOT NULL UNIQUE,
+      password VARCHAR(255) NOT NULL,
+      phone VARCHAR(50) DEFAULT '',
+      address VARCHAR(255) DEFAULT '',
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS animals (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      tagId VARCHAR(80) NOT NULL,
+      name VARCHAR(150) DEFAULT '',
+      species ENUM('cow', 'buffalo', 'goat', 'sheep', 'poultry', 'other') DEFAULT 'cow',
+      breed VARCHAR(150) DEFAULT 'Crossbreed',
+      gender ENUM('female', 'male') DEFAULT 'female',
+      ageMonths INT NOT NULL DEFAULT 0,
+      weight DECIMAL(10,2) NOT NULL DEFAULT 0,
+      healthStatus ENUM('healthy', 'sick', 'under_treatment', 'quarantined', 'pregnant', 'lactating') DEFAULT 'healthy',
+      stage ENUM('heifer', 'milking', 'dry', 'calf', 'bull', 'growing', 'laying', 'broiler', 'other') DEFAULT 'milking',
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY unique_owner_tag (ownerId, tagId),
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS vaccinations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      animalId INT NOT NULL,
+      vaccineName VARCHAR(200) NOT NULL,
+      dateAdministered DATETIME DEFAULT CURRENT_TIMESTAMP,
+      nextDueDate DATETIME NULL,
+      administeredBy VARCHAR(150) DEFAULT 'Veterinarian',
+      batchNumber VARCHAR(100) DEFAULT '',
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (animalId) REFERENCES animals(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS milk_records (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      animalId INT NOT NULL,
+      date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      morningYield DECIMAL(10,2) DEFAULT 0,
+      eveningYield DECIMAL(10,2) DEFAULT 0,
+      totalYield DECIMAL(10,2) NOT NULL DEFAULT 0,
+      fatPercentage DECIMAL(5,2) DEFAULT 4.0,
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (animalId) REFERENCES animals(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS inventories (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      name VARCHAR(180) NOT NULL,
+      category VARCHAR(80) NOT NULL DEFAULT 'Energy Grain',
+      stockQuantity DECIMAL(10,2) NOT NULL DEFAULT 0,
+      unit VARCHAR(30) DEFAULT 'kg',
+      costPerKg DECIMAL(10,2) NOT NULL DEFAULT 0,
+      minThreshold DECIMAL(10,2) DEFAULT 50,
+      dryMatter DECIMAL(6,2) DEFAULT 90,
+      crudeProtein DECIMAL(6,2) NOT NULL DEFAULT 10,
+      metabolizableEnergy DECIMAL(6,2) NOT NULL DEFAULT 10,
+      crudeFiber DECIMAL(6,2) DEFAULT 10,
+      calcium DECIMAL(6,2) DEFAULT 0.5,
+      phosphorus DECIMAL(6,2) DEFAULT 0.3,
+      supplier VARCHAR(200) DEFAULT '',
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY unique_owner_feed (ownerId, name),
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS ration_plans (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      name VARCHAR(200) NOT NULL,
+      animalId INT NULL,
+      animalGroup VARCHAR(150) DEFAULT 'Lactating Cows',
+      species VARCHAR(40) DEFAULT 'cow',
+      targetWeight DECIMAL(10,2) NOT NULL DEFAULT 450,
+      dailyMilkYield DECIMAL(10,2) DEFAULT 0,
+      milkFatPercentage DECIMAL(5,2) DEFAULT 4.0,
+      selectedIngredients JSON NOT NULL,
+      totalCost DECIMAL(10,2) NOT NULL DEFAULT 0,
+      calculatedNutrition JSON NOT NULL,
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (animalId) REFERENCES animals(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS transactions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      type ENUM('income', 'expense') NOT NULL,
+      category VARCHAR(80) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      paymentMethod VARCHAR(50) DEFAULT 'cash',
+      relatedAnimalId INT NULL,
+      reference VARCHAR(120) DEFAULT '',
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_owner_date (ownerId, date),
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (relatedAnimalId) REFERENCES animals(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  schemaInitialized = true;
+}
+
+async function connectDB() {
+  const p = getPool();
+  await p.query('SELECT 1');
+  await initSchema();
+  return p;
+}
+
+module.exports = {
+  getPool,
+  connectDB,
+  initSchema,
+  getJwtSecret,
+};

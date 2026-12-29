@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+const basePath = import.meta.env.BASE_URL || '/';
+const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL || `${normalizedBase}api`,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -24,15 +27,15 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Don't auto-clear on failed login/register attempts
       const isAuthRoute =
         error.config.url.includes('/auth/login') ||
         error.config.url.includes('/auth/register');
       if (!isAuthRoute) {
         localStorage.removeItem('farmhishab_token');
         localStorage.removeItem('farmhishab_user');
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+        const loginPath = `${normalizedBase}login`;
+        if (window.location.pathname !== loginPath) {
+          window.location.href = loginPath;
         }
       }
     }

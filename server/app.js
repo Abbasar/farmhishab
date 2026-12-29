@@ -1,6 +1,8 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const connectDB = require('./config/db');
+const { connectDB } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
 // Route imports
@@ -15,53 +17,90 @@ const app = express();
 
 // Middlewares
 app.use(cors({
-  origin: '*', // Allow Vercel frontend / localhost during dev
+  origin: '*',
   credentials: true,
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Database connection middleware (essential for Vercel serverless execution)
+// Database connection & schema initialization middleware
 app.use(async (req, res, next) => {
+  if (req.path === '/api/health' || req.path === '/farmhishab/api/health') {
+    return next();
+  }
+  if (!req.path.startsWith('/api') && !req.path.startsWith('/farmhishab/api')) {
+    return next();
+  }
   try {
     await connectDB();
     next();
   } catch (err) {
-    if (req.path === '/api/health') {
-      return next();
-    }
     return res.status(503).json({
       success: false,
-      message: 'Database connection failed. Please ensure MONGO_URI is set properly.',
+      message: 'Database connection failed. Please verify MySQL configuration.',
       error: err.message,
     });
   }
 });
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
+// Unified API Router
+const apiRouter = express.Router();
+apiRouter.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
-    service: 'FarmHishab API',
+    service: 'FarmHishab API (MySQL)',
     timestamp: new Date().toISOString(),
   });
 });
+apiRouter.use('/auth', authRoutes);
+apiRouter.use('/animals', animalRoutes);
+apiRouter.use('/inventory', inventoryRoutes);
+apiRouter.use('/rations', rationRoutes);
+apiRouter.use('/transactions', transactionRoutes);
+apiRouter.use('/dashboard', dashboardRoutes);
 
-// Mount Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/animals', animalRoutes);
-app.use('/api/inventory', inventoryRoutes);
-app.use('/api/rations', rationRoutes);
-app.use('/api/transactions', transactionRoutes);
-app.use('/api/dashboard', dashboardRoutes);
+// Mount API on both root /api and subpath /farmhishab/api (for cPanel Passenger)
+app.use('/api', apiRouter);
+app.use('/farmhishab/api', apiRouter);
 
-// 404 handler for unknown routes
-app.use('*', (req, res) => {
+// Serve built React frontend if present in ./public
+const publicDir = path.join(__dirname, 'public');
+if (fs.existsSync(publicDir)) {
+  app.use('/farmhishab', express.static(publicDir));
+  app.use('/', express.static(publicDir));
+
+  app.get(['/farmhishab', '/farmhishab/*'], (req, res) => {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+}
+
+// 404 handler for unknown API routes
+app.use('/api/*', (req, res) => {
   res.status(404).json({
     success: false,
     message: `Cannot ${req.method} ${req.originalUrl}`,
   });
 });
+app.use('/farmhishab/api/*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Cannot ${req.method} ${req.originalUrl}`,
+  });
+});
+
+// Fallback for root SPA if public exists
+if (fs.existsSync(publicDir)) {
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+} else {
+  app.use('*', (req, res) => {
+    res.status(404).json({
+      success: false,
+      message: `Cannot ${req.method} ${req.originalUrl}`,
+    });
+  });
+}
 
 // Global Central Error Handler
 app.use(errorHandler);

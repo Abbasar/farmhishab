@@ -1,26 +1,58 @@
-const Inventory = require('../models/Inventory');
+const { getPool } = require('../config/db');
+
+function formatInventory(row) {
+  return {
+    id: row.id,
+    _id: String(row.id),
+    owner: row.ownerId,
+    name: row.name,
+    category: row.category,
+    stockQuantity: Number(row.stockQuantity),
+    unit: row.unit,
+    costPerKg: Number(row.costPerKg),
+    minThreshold: Number(row.minThreshold),
+    nutritionalValues: {
+      dryMatter: Number(row.dryMatter),
+      crudeProtein: Number(row.crudeProtein),
+      metabolizableEnergy: Number(row.metabolizableEnergy),
+      crudeFiber: Number(row.crudeFiber),
+      calcium: Number(row.calcium),
+      phosphorus: Number(row.phosphorus),
+    },
+    supplier: row.supplier,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
 
 // @desc    Get all feed and inventory items
 // @route   GET /api/inventory
 // @access  Private
 exports.getInventory = async (req, res, next) => {
   try {
+    const pool = getPool();
     const { category, lowStockOnly, search } = req.query;
-    let query = { owner: req.user.id };
+
+    let sql = 'SELECT * FROM inventories WHERE ownerId = ?';
+    const params = [req.user.id];
 
     if (category && category !== 'all') {
-      query.category = category;
+      sql += ' AND category = ?';
+      params.push(category);
     }
-
     if (search) {
-      query.name = { $regex: search, $options: 'i' };
+      sql += ' AND name LIKE ?';
+      params.push(`%${search}%`);
     }
-
-    let items = await Inventory.find(query).sort({ name: 1 });
-
     if (lowStockOnly === 'true') {
-      items = items.filter((item) => item.stockQuantity <= item.minThreshold);
+      sql += ' AND stockQuantity <= minThreshold';
     }
+
+    sql += ' ORDER BY name ASC';
+
+    const [rows] = await pool.query(sql, params);
+    const items = rows.map(formatInventory);
 
     res.status(200).json({
       success: true,
@@ -37,12 +69,13 @@ exports.getInventory = async (req, res, next) => {
 // @access  Private
 exports.getInventoryById = async (req, res, next) => {
   try {
-    const item = await Inventory.findOne({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM inventories WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!item) {
+    if (!rows.length) {
       return res.status(404).json({
         success: false,
         message: 'Inventory item not found',
@@ -51,7 +84,7 @@ exports.getInventoryById = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: item,
+      data: formatInventory(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -63,6 +96,7 @@ exports.getInventoryById = async (req, res, next) => {
 // @access  Private
 exports.createInventory = async (req, res, next) => {
   try {
+    const pool = getPool();
     const {
       name,
       category,
@@ -75,41 +109,49 @@ exports.createInventory = async (req, res, next) => {
       notes,
     } = req.body;
 
-    const existing = await Inventory.findOne({
-      owner: req.user.id,
-      name: name.trim(),
-    });
+    const cleanName = name.trim();
+    const [existing] = await pool.query(
+      'SELECT id FROM inventories WHERE ownerId = ? AND name = ?',
+      [req.user.id, cleanName]
+    );
 
-    if (existing) {
+    if (existing.length > 0) {
       return res.status(400).json({
         success: false,
         message: `Feed item "${name}" already exists in your inventory`,
       });
     }
 
-    const item = await Inventory.create({
-      owner: req.user.id,
-      name: name.trim(),
-      category: category || 'Energy Grain',
-      stockQuantity: Number(stockQuantity) || 0,
-      unit: unit || 'kg',
-      costPerKg: Number(costPerKg) || 0,
-      minThreshold: Number(minThreshold) || 50,
-      nutritionalValues: {
-        dryMatter: Number(nutritionalValues?.dryMatter) || 90,
-        crudeProtein: Number(nutritionalValues?.crudeProtein) || 10,
-        metabolizableEnergy: Number(nutritionalValues?.metabolizableEnergy) || 10,
-        crudeFiber: Number(nutritionalValues?.crudeFiber) || 5,
-        calcium: Number(nutritionalValues?.calcium) || 0.1,
-        phosphorus: Number(nutritionalValues?.phosphorus) || 0.1,
-      },
-      supplier: supplier || '',
-      notes: notes || '',
-    });
+    const [result] = await pool.query(
+      `INSERT INTO inventories (
+        ownerId, name, category, stockQuantity, unit, costPerKg, minThreshold,
+        dryMatter, crudeProtein, metabolizableEnergy, crudeFiber, calcium, phosphorus,
+        supplier, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        cleanName,
+        category || 'Energy Grain',
+        Number(stockQuantity) || 0,
+        unit || 'kg',
+        Number(costPerKg) || 0,
+        Number(minThreshold) || 50,
+        Number(nutritionalValues?.dryMatter) || 90,
+        Number(nutritionalValues?.crudeProtein) || 10,
+        Number(nutritionalValues?.metabolizableEnergy) || 10,
+        Number(nutritionalValues?.crudeFiber) || 5,
+        Number(nutritionalValues?.calcium) || 0.1,
+        Number(nutritionalValues?.phosphorus) || 0.1,
+        supplier || '',
+        notes || '',
+      ]
+    );
+
+    const [rows] = await pool.query('SELECT * FROM inventories WHERE id = ?', [result.insertId]);
 
     res.status(201).json({
       success: true,
-      data: item,
+      data: formatInventory(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -121,26 +163,53 @@ exports.createInventory = async (req, res, next) => {
 // @access  Private
 exports.updateInventory = async (req, res, next) => {
   try {
-    let item = await Inventory.findOne({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const [existingRows] = await pool.query(
+      'SELECT * FROM inventories WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!item) {
+    if (!existingRows.length) {
       return res.status(404).json({
         success: false,
         message: 'Inventory item not found',
       });
     }
 
-    item = await Inventory.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    const existing = existingRows[0];
+    const nv = req.body.nutritionalValues || {};
+
+    await pool.query(
+      `UPDATE inventories SET
+        name = ?, category = ?, stockQuantity = ?, unit = ?, costPerKg = ?, minThreshold = ?,
+        dryMatter = ?, crudeProtein = ?, metabolizableEnergy = ?, crudeFiber = ?, calcium = ?, phosphorus = ?,
+        supplier = ?, notes = ?
+       WHERE id = ? AND ownerId = ?`,
+      [
+        req.body.name ? req.body.name.trim() : existing.name,
+        req.body.category || existing.category,
+        req.body.stockQuantity !== undefined ? Number(req.body.stockQuantity) : existing.stockQuantity,
+        req.body.unit || existing.unit,
+        req.body.costPerKg !== undefined ? Number(req.body.costPerKg) : existing.costPerKg,
+        req.body.minThreshold !== undefined ? Number(req.body.minThreshold) : existing.minThreshold,
+        nv.dryMatter !== undefined ? Number(nv.dryMatter) : existing.dryMatter,
+        nv.crudeProtein !== undefined ? Number(nv.crudeProtein) : existing.crudeProtein,
+        nv.metabolizableEnergy !== undefined ? Number(nv.metabolizableEnergy) : existing.metabolizableEnergy,
+        nv.crudeFiber !== undefined ? Number(nv.crudeFiber) : existing.crudeFiber,
+        nv.calcium !== undefined ? Number(nv.calcium) : existing.calcium,
+        nv.phosphorus !== undefined ? Number(nv.phosphorus) : existing.phosphorus,
+        req.body.supplier !== undefined ? req.body.supplier : existing.supplier,
+        req.body.notes !== undefined ? req.body.notes : existing.notes,
+        req.params.id,
+        req.user.id,
+      ]
+    );
+
+    const [rows] = await pool.query('SELECT * FROM inventories WHERE id = ?', [req.params.id]);
 
     res.status(200).json({
       success: true,
-      data: item,
+      data: formatInventory(rows[0]),
     });
   } catch (error) {
     next(error);
@@ -152,12 +221,13 @@ exports.updateInventory = async (req, res, next) => {
 // @access  Private
 exports.deleteInventory = async (req, res, next) => {
   try {
-    const item = await Inventory.findOneAndDelete({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const [result] = await pool.query(
+      'DELETE FROM inventories WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!item) {
+    if (result.affectedRows === 0) {
       return res.status(404).json({
         success: false,
         message: 'Inventory item not found',
@@ -178,19 +248,21 @@ exports.deleteInventory = async (req, res, next) => {
 // @access  Private
 exports.adjustStock = async (req, res, next) => {
   try {
-    const { amount, action } = req.body; // action: 'add' or 'deduct'
-    const item = await Inventory.findOne({
-      _id: req.params.id,
-      owner: req.user.id,
-    });
+    const pool = getPool();
+    const { amount, action } = req.body;
+    const [rows] = await pool.query(
+      'SELECT * FROM inventories WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
-    if (!item) {
+    if (!rows.length) {
       return res.status(404).json({
         success: false,
         message: 'Inventory item not found',
       });
     }
 
+    const item = rows[0];
     const delta = Number(amount);
     if (isNaN(delta) || delta <= 0) {
       return res.status(400).json({
@@ -199,24 +271,26 @@ exports.adjustStock = async (req, res, next) => {
       });
     }
 
+    let newQty = Number(item.stockQuantity);
     if (action === 'deduct') {
-      if (item.stockQuantity < delta) {
+      if (newQty < delta) {
         return res.status(400).json({
           success: false,
-          message: `Cannot deduct ${delta} kg. Current stock is only ${item.stockQuantity} kg`,
+          message: `Cannot deduct ${delta} kg. Current stock is only ${newQty} kg`,
         });
       }
-      item.stockQuantity -= delta;
+      newQty -= delta;
     } else {
-      item.stockQuantity += delta;
+      newQty += delta;
     }
 
-    await item.save();
+    await pool.query('UPDATE inventories SET stockQuantity = ? WHERE id = ?', [newQty, item.id]);
+    const [updated] = await pool.query('SELECT * FROM inventories WHERE id = ?', [item.id]);
 
     res.status(200).json({
       success: true,
-      data: item,
-      message: `Stock updated successfully. New quantity: ${item.stockQuantity} ${item.unit}`,
+      data: formatInventory(updated[0]),
+      message: `Stock updated successfully. New quantity: ${newQty} ${item.unit}`,
     });
   } catch (error) {
     next(error);
