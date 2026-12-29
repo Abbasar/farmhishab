@@ -4,14 +4,12 @@ import {
   Search,
   Filter,
   AlertTriangle,
-  Package,
   Layers,
   Edit2,
   Trash2,
   ArrowUpDown,
-  TrendingUp,
   AlertCircle,
-  CheckCircle,
+  Wheat,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
@@ -23,12 +21,10 @@ export default function Inventory() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [lowStockOnly, setLowStockOnly] = useState(false);
 
-  // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
-  // Add/Edit Form
   const initialForm = {
     name: '',
     category: 'Energy Grain',
@@ -51,10 +47,9 @@ export default function Inventory() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Stock Adjust Form
   const [adjustData, setAdjustData] = useState({
     amount: '',
-    action: 'add', // 'add' or 'deduct'
+    action: 'add',
   });
 
   const fetchInventory = async () => {
@@ -133,9 +128,7 @@ export default function Inventory() {
       setIsAddModalOpen(false);
       fetchInventory();
     } catch (err) {
-      setFormError(
-        err.response?.data?.message || 'Failed to save feed item'
-      );
+      setFormError(err.response?.data?.message || 'Failed to save feed item');
     } finally {
       setSubmitting(false);
     }
@@ -163,76 +156,77 @@ export default function Inventory() {
     }
   };
 
-  const lowStockCount = items.filter(
-    (item) => item.stockQuantity <= item.minThreshold
-  ).length;
+  const lowStockCount = items.filter((item) => item.stockQuantity <= item.minThreshold).length;
 
   return (
-    <div className="flex-1 p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4">
+      {/* Page Header & Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-sm border border-slate-200 shadow-xs">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Feed & Nutritional Inventory
+          <h1 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <span>Feed &amp; Nutritional Inventory</span>
+            <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-sm bg-slate-100 border border-slate-200 text-slate-600">
+              {items.length} ITEMS
+            </span>
           </h1>
-          <p className="text-xs text-slate-600 mt-1">
+          <p className="text-[11px] text-slate-500 mt-0.5">
             Track feed ingredients, dry matter, crude protein %, energy and stock levels
           </p>
         </div>
 
         <button
           onClick={() => handleOpenAdd()}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-md shadow-emerald-600/30 transition cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Add Feed Ingredient</span>
         </button>
       </div>
 
-      {/* Low stock alert bar if any items low */}
+      {/* Low Stock Alert Strip */}
       {lowStockCount > 0 && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between">
+        <div className="p-3 rounded-sm bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <div>
               <span className="font-bold">
-                Low Stock Warning: {lowStockCount} feed ingredient(s) are below threshold!
+                LOW STOCK ALERT: <span className="font-mono">{lowStockCount}</span> ingredient(s) below threshold
               </span>
-              <p className="text-rose-600 mt-0.5">
-                Restock soon to ensure uninterrupted livestock ration formulation.
-              </p>
+              <span className="text-rose-600 ml-2 hidden sm:inline">
+                • Restock soon to maintain ration formulation
+              </span>
             </div>
           </div>
           <button
             onClick={() => setLowStockOnly(!lowStockOnly)}
-            className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition"
+            className="px-2.5 py-1 rounded-sm bg-rose-600 text-white font-mono font-semibold text-[11px] hover:bg-rose-700 border border-rose-600 transition cursor-pointer self-start sm:self-auto"
           >
-            {lowStockOnly ? 'Show All Feeds' : 'Filter Low Stock'}
+            {lowStockOnly ? 'SHOW ALL FEEDS' : 'FILTER LOW STOCK'}
           </button>
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      {/* Filter & Search Bar */}
+      <div className="bg-white p-3 rounded-sm border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
         <form onSubmit={handleSearch} className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search feed ingredients..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full pl-8 pr-3 py-1.5 text-xs"
           />
         </form>
 
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <Filter className="w-3.5 h-3.5" />
-            <span className="font-medium">Category:</span>
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <span className="font-mono font-semibold text-[11px] uppercase">Category:</span>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 bg-white"
+              className="px-2.5 py-1 text-xs"
             >
               <option value="all">All Categories</option>
               <option value="Green Forage">Green Forage</option>
@@ -240,133 +234,131 @@ export default function Inventory() {
               <option value="Energy Grain">Energy Grain</option>
               <option value="Protein Cake/Meal">Protein Cake/Meal</option>
               <option value="Agro Byproduct">Agro Byproduct</option>
-              <option value="Mineral & Vitamin">Mineral & Vitamin</option>
+              <option value="Mineral & Vitamin">Mineral &amp; Vitamin</option>
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+          <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={lowStockOnly}
               onChange={(e) => setLowStockOnly(e.target.checked)}
-              className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+              className="rounded-xs text-emerald-600 w-3.5 h-3.5"
             />
-            <span>Low Stock Only</span>
+            <span className="font-medium">Low Stock Only</span>
           </label>
         </div>
       </div>
 
-      {/* Inventory Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+      {/* Dense Enterprise Inventory Table */}
+      <div className="bg-white rounded-sm border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-100 text-slate-600 uppercase font-semibold text-[11px] tracking-wider">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[11px] tracking-wider">
               <tr>
-                <th className="px-5 py-3.5">Feed Ingredient</th>
-                <th className="px-5 py-3.5">Category</th>
-                <th className="px-5 py-3.5">Available Stock</th>
-                <th className="px-5 py-3.5">Cost / kg</th>
-                <th className="px-5 py-3.5">Dry Matter (DM)</th>
-                <th className="px-5 py-3.5">Crude Protein (CP)</th>
-                <th className="px-5 py-3.5">Energy (ME)</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
+                <th className="py-2.5 px-3 text-center w-12">#</th>
+                <th className="py-2.5 px-3">Feed Ingredient</th>
+                <th className="py-2.5 px-3">Category</th>
+                <th className="py-2.5 px-3 text-right">Stock</th>
+                <th className="py-2.5 px-3 text-right">Cost / kg</th>
+                <th className="py-2.5 px-3 text-right">DM %</th>
+                <th className="py-2.5 px-3 text-right">CP %</th>
+                <th className="py-2.5 px-3 text-right">ME (MJ/kg)</th>
+                <th className="py-2.5 px-3 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-600">
-                    Loading inventory feed data...
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500 font-mono">
+                    LOADING INVENTORY DATA...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-600">
-                    No feed items found. Click "Add Feed Ingredient" to populate your inventory.
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
+                    No feed items found. Click &quot;Add Feed Ingredient&quot; to populate your inventory.
                   </td>
                 </tr>
               ) : (
-                items.map((item) => {
+                items.map((item, idx) => {
                   const isLow = item.stockQuantity <= item.minThreshold;
                   return (
                     <tr
                       key={item._id}
-                      className={`hover:bg-slate-50/70 transition duration-150 ${
-                        isLow ? 'bg-rose-50/20' : ''
+                      className={`hover:bg-slate-50/80 transition duration-150 ${
+                        isLow ? 'bg-rose-50/30' : ''
                       }`}
                     >
-                      <td className="px-5 py-4">
-                        <div className="font-bold text-slate-900 text-sm">
-                          {item.name}
-                        </div>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-sm bg-slate-100 border border-slate-200 font-mono font-bold text-slate-700 text-[11px]">
+                          {idx + 1}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-slate-900">{item.name}</div>
                         {item.supplier && (
-                          <div className="text-slate-600 text-[11px]">
-                            Supplier: {item.supplier}
-                          </div>
+                          <div className="text-slate-500 text-[11px]">{item.supplier}</div>
                         )}
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                      <td className="py-2.5 px-3">
+                        <span className="inline-block px-2 py-0.5 rounded-sm text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200 uppercase">
                           {item.category}
                         </span>
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {isLow && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-sm bg-rose-50 text-rose-700 border border-rose-200">
+                              LOW
+                            </span>
+                          )}
                           <span
-                            className={`font-extrabold text-sm ${
-                              isLow ? 'text-rose-600' : 'text-slate-900'
+                            className={`font-mono font-extrabold ${
+                              isLow ? 'text-rose-700' : 'text-slate-900'
                             }`}
                           >
                             {item.stockQuantity} {item.unit}
                           </span>
-                          {isLow && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
-                              LOW
-                            </span>
-                          )}
                         </div>
-                        <span className="text-[10px] text-slate-600">
-                          Min: {item.minThreshold} {item.unit}
+                        <span className="text-[10px] font-mono text-slate-400">
+                          MIN: {item.minThreshold} {item.unit}
                         </span>
                       </td>
-                      <td className="px-5 py-4 font-semibold text-slate-800">
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
                         ৳{item.costPerKg}
                       </td>
-                      <td className="px-5 py-4 font-medium text-slate-700">
+                      <td className="py-2.5 px-3 text-right font-mono text-slate-700">
                         {item.nutritionalValues?.dryMatter}%
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="font-bold text-emerald-700">
-                          {item.nutritionalValues?.crudeProtein}% CP
-                        </span>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                        {item.nutritionalValues?.crudeProtein}%
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="font-medium text-sky-700">
-                          {item.nutritionalValues?.metabolizableEnergy} MJ/kg
-                        </span>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-sky-700">
+                        {item.nutritionalValues?.metabolizableEnergy}
                       </td>
-                      <td className="px-5 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="py-2.5 px-3 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => handleOpenAdjust(item)}
                             title="Adjust Stock Quantity"
-                            className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                            className="p-1.5 rounded-sm bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
                           >
-                            <ArrowUpDown className="w-4 h-4" />
+                            <ArrowUpDown className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleOpenAdd(item)}
                             title="Edit Feed Item"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition"
+                            className="p-1.5 rounded-sm bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
                           >
-                            <Edit2 className="w-4 h-4" />
+                            <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeleteItem(item._id, item.name)}
                             title="Delete Feed Item"
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition"
+                            className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -384,104 +376,86 @@ export default function Inventory() {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         title={selectedItem ? 'Edit Feed Ingredient' : 'Add Feed Ingredient'}
+        eyebrow="FEED INVENTORY"
+        icon={Wheat}
         maxWidth="max-w-3xl"
       >
         {formError && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-sm bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
             <span>{formError}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmitItem} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <form onSubmit={handleSubmitItem} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Ingredient Name *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Ingredient Name *</label>
               <input
                 type="text"
                 required
                 value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="e.g. Maize Grain / Soybean Meal"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Category *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Category *</label>
               <select
                 value={formData.category}
-                onChange={(e) =>
-                  setFormData({ ...formData, category: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white"
+                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                className="w-full px-3 py-1.5"
               >
                 <option value="Green Forage">Green Forage</option>
                 <option value="Dry Roughage">Dry Roughage</option>
                 <option value="Energy Grain">Energy Grain</option>
                 <option value="Protein Cake/Meal">Protein Cake/Meal</option>
                 <option value="Agro Byproduct">Agro Byproduct</option>
-                <option value="Mineral & Vitamin">Mineral & Vitamin</option>
+                <option value="Mineral & Vitamin">Mineral &amp; Vitamin</option>
                 <option value="Commercial Feed">Commercial Feed</option>
                 <option value="Other">Other</option>
               </select>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Cost per kg (৳) *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Cost per kg (৳) *</label>
               <input
                 type="number"
                 step="0.1"
                 required
                 min="0"
                 value={formData.costPerKg}
-                onChange={(e) =>
-                  setFormData({ ...formData, costPerKg: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, costPerKg: e.target.value })}
                 placeholder="42"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Stock Quantity *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Stock Quantity *</label>
               <input
                 type="number"
                 required
                 min="0"
                 value={formData.stockQuantity}
-                onChange={(e) =>
-                  setFormData({ ...formData, stockQuantity: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
                 placeholder="500"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Stock Unit
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Stock Unit</label>
               <input
                 type="text"
                 value={formData.unit}
-                onChange={(e) =>
-                  setFormData({ ...formData, unit: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
                 placeholder="kg"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
 
@@ -493,18 +467,15 @@ export default function Inventory() {
                 type="number"
                 min="0"
                 value={formData.minThreshold}
-                onChange={(e) =>
-                  setFormData({ ...formData, minThreshold: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, minThreshold: e.target.value })}
                 placeholder="50"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
           </div>
 
-          {/* Nutritional Profile Section */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-            <h4 className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+          <div className="p-3.5 rounded-sm bg-slate-50 border border-slate-200 space-y-2.5">
+            <h4 className="font-mono font-bold text-slate-700 text-[11px] uppercase flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-emerald-600" />
               <span>Nutritional Composition (Dry Matter Basis)</span>
             </h4>
@@ -520,14 +491,10 @@ export default function Inventory() {
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        dryMatter: e.target.value,
-                      },
+                      nutritionalValues: { ...formData.nutritionalValues, dryMatter: e.target.value },
                     })
                   }
-                  placeholder="90"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
 
@@ -548,8 +515,7 @@ export default function Inventory() {
                       },
                     })
                   }
-                  placeholder="12.5"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
 
@@ -569,8 +535,7 @@ export default function Inventory() {
                       },
                     })
                   }
-                  placeholder="11.2"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
 
@@ -591,8 +556,7 @@ export default function Inventory() {
                       },
                     })
                   }
-                  placeholder="6.0"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
 
@@ -607,14 +571,10 @@ export default function Inventory() {
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        calcium: e.target.value,
-                      },
+                      nutritionalValues: { ...formData.nutritionalValues, calcium: e.target.value },
                     })
                   }
-                  placeholder="0.2"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
 
@@ -635,56 +595,47 @@ export default function Inventory() {
                       },
                     })
                   }
-                  placeholder="0.3"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                  className="w-full px-2.5 py-1.5 font-mono"
                 />
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Supplier
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Supplier</label>
               <input
                 type="text"
                 value={formData.supplier}
-                onChange={(e) =>
-                  setFormData({ ...formData, supplier: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
                 placeholder="Mill or merchant name"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                className="w-full px-3 py-1.5"
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Notes
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Notes</label>
               <input
                 type="text"
                 value={formData.notes}
-                onChange={(e) =>
-                  setFormData({ ...formData, notes: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 placeholder="Quality or storage details"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                className="w-full px-3 py-1.5"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition"
+              className="px-3.5 py-1.5 border border-slate-200 rounded-sm text-slate-700 hover:bg-slate-50 font-semibold transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition"
+              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
             >
               {submitting ? 'Saving...' : selectedItem ? 'Update Feed Item' : 'Add Feed Item'}
             </button>
@@ -697,47 +648,43 @@ export default function Inventory() {
         <Modal
           isOpen={isAdjustModalOpen}
           onClose={() => setIsAdjustModalOpen(false)}
-          title={`Adjust Stock: ${selectedItem.name}`}
+          title={selectedItem.name}
+          eyebrow="STOCK ADJUSTMENT"
+          icon={ArrowUpDown}
           maxWidth="max-w-md"
         >
-          <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between text-xs">
-            <span className="text-slate-600">Current Stock:</span>
-            <span className="font-extrabold text-slate-900">
+          <div className="mb-3.5 p-3 rounded-sm bg-slate-50 border border-slate-200 flex justify-between text-xs">
+            <span className="text-slate-600 font-medium">Current Stock:</span>
+            <span className="font-mono font-extrabold text-slate-900">
               {selectedItem.stockQuantity} {selectedItem.unit}
             </span>
           </div>
 
-          <form onSubmit={handleStockAdjustment} className="space-y-4 text-xs">
+          <form onSubmit={handleStockAdjustment} className="space-y-3.5 text-xs">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Adjustment Action
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Adjustment Action</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setAdjustData({ ...adjustData, action: 'add' })
-                  }
-                  className={`py-2 px-3 rounded-xl font-semibold border text-center transition ${
+                  onClick={() => setAdjustData({ ...adjustData, action: 'add' })}
+                  className={`py-2 px-3 rounded-sm font-semibold border text-center transition cursor-pointer ${
                     adjustData.action === 'add'
                       ? 'bg-emerald-600 text-white border-emerald-600'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  + Add Stock (Delivery)
+                  + Add Stock
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setAdjustData({ ...adjustData, action: 'deduct' })
-                  }
-                  className={`py-2 px-3 rounded-xl font-semibold border text-center transition ${
+                  onClick={() => setAdjustData({ ...adjustData, action: 'deduct' })}
+                  className={`py-2 px-3 rounded-sm font-semibold border text-center transition cursor-pointer ${
                     adjustData.action === 'deduct'
                       ? 'bg-rose-600 text-white border-rose-600'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  - Deduct Stock (Feed Used)
+                  - Deduct Stock
                 </button>
               </div>
             </div>
@@ -752,25 +699,23 @@ export default function Inventory() {
                 min="0.1"
                 required
                 value={adjustData.amount}
-                onChange={(e) =>
-                  setAdjustData({ ...adjustData, amount: e.target.value })
-                }
+                onChange={(e) => setAdjustData({ ...adjustData, amount: e.target.value })}
                 placeholder="e.g. 50"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
               <button
                 type="button"
                 onClick={() => setIsAdjustModalOpen(false)}
-                className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition"
+                className="px-3.5 py-1.5 border border-slate-200 rounded-sm text-slate-700 hover:bg-slate-50 font-semibold transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition"
+                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
               >
                 Apply Adjustment
               </button>

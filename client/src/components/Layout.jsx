@@ -8,12 +8,11 @@ import {
   LogOut,
   Menu,
   X,
-  Sparkles,
-  Milk,
-  ShieldAlert,
   ChevronRight,
   Sprout,
   Activity,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -21,199 +20,290 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
-  const navItems = [
+  const navGroups = [
     {
-      name: 'Farm Dashboard',
-      path: '/',
-      icon: LayoutDashboard,
-      description: 'Metrics & Daily Overview',
+      label: 'Operations',
+      items: [
+        {
+          name: 'Farm Dashboard',
+          path: '/',
+          icon: LayoutDashboard,
+        },
+        {
+          name: 'Livestock Registry',
+          path: '/animals',
+          icon: Activity,
+        },
+      ],
     },
     {
-      name: 'Livestock Animals',
-      path: '/animals',
-      icon: Activity,
-      description: 'Cattle, Health & Milk Records',
+      label: 'Feed & Nutrition',
+      items: [
+        {
+          name: 'Feed & Inventory',
+          path: '/inventory',
+          icon: Wheat,
+        },
+        {
+          name: 'Ration Formulation',
+          path: '/ration-planner',
+          icon: Scale,
+          badge: 'NRC',
+        },
+      ],
     },
     {
-      name: 'Feed & Inventory',
-      path: '/inventory',
-      icon: Wheat,
-      description: 'Stock, Nutrition & Alerts',
-    },
-    {
-      name: 'Ration Formulation',
-      path: '/ration-planner',
-      icon: Scale,
-      description: 'NRC Animal Nutrition Balancer',
-    },
-    {
-      name: 'Expense & Ledger',
-      path: '/ledger',
-      icon: ReceiptText,
-      description: 'Farm Income & Expenses',
+      label: 'Finance',
+      items: [
+        {
+          name: 'Expense & Ledger',
+          path: '/ledger',
+          icon: ReceiptText,
+        },
+      ],
     },
   ];
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row text-slate-800">
-      {/* Mobile Top Header */}
-      <header className="md:hidden bg-slate-900 text-white border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center text-white shadow-md">
-            <Sprout className="w-5 h-5 text-white" />
+  const SidebarContent = ({ isMobile = false }) => (
+    <div className="flex flex-col h-full bg-slate-900 text-slate-300 border-r border-slate-800">
+      {/* Sidebar Brand Header */}
+      <div className="p-3.5 border-b border-slate-800 bg-slate-950/40 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-sm bg-emerald-600 flex items-center justify-center text-white shrink-0 border border-emerald-500/40">
+            <Sprout className="w-4 h-4 text-white" />
           </div>
-          <div>
-            <h1 className="font-bold text-base tracking-tight text-white flex items-center gap-1.5">
-              FarmHishab
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-medium px-1.5 py-0.5 rounded border border-emerald-500/30">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="font-extrabold text-sm tracking-tight text-white">
+                FarmHishab
+              </span>
+              <span className="text-[10px] font-mono font-semibold uppercase px-1.5 py-0.2 rounded-sm bg-slate-800 text-emerald-400 border border-slate-700">
                 PRO
               </span>
-            </h1>
-            <p className="text-[11px] text-slate-400 truncate max-w-[170px]">
-              {user?.farmName || 'Animal Farm Management'}
+            </div>
+            <p className="text-[11px] text-slate-400 truncate">
+              {user?.farmName || 'Dairy & Livestock ERP'}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="p-2 rounded-lg bg-slate-800 text-slate-200 hover:text-white hover:bg-slate-700 transition"
-          aria-label="Toggle navigation"
-        >
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-      </header>
+        {isMobile ? (
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="p-1.5 rounded-sm text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+            aria-label="Close sidebar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            onClick={() => setDesktopSidebarOpen(false)}
+            className="p-1.5 rounded-sm text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+            title="Collapse sidebar"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+        )}
+      </div>
 
-      {/* Desktop Sidebar / Mobile Drawer */}
-      <aside
-        className={`fixed md:sticky top-0 h-screen w-72 bg-slate-900 border-r border-slate-800 text-slate-300 flex flex-col z-50 transition-transform duration-300 ease-in-out md:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        {/* Brand Banner */}
-        <div className="p-6 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white shadow-lg shadow-emerald-900/40">
-              <Sprout className="w-6 h-6 text-white" />
+      {/* Navigation Groups */}
+      <nav className="flex-1 py-3 px-2.5 space-y-4 overflow-y-auto">
+        {navGroups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <div className="px-2.5 py-1 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
+              {group.label}
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-xl tracking-tight text-white">
-                  FarmHishab
-                </span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                  AgriTech
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium truncate max-w-[180px]">
-                {user?.farmName || 'Dairy & Livestock ERP'}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setMobileMenuOpen(false)}
+                  end={item.path === '/'}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between px-2.5 py-2 rounded-sm text-xs transition cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-800 text-white font-semibold border-l-2 border-emerald-400 shadow-xs'
+                        : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border-l-2 border-transparent'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-emerald-400' : 'text-slate-400'
+                          }`}
+                        />
+                        <span className="truncate">{item.name}</span>
+                      </div>
+                      {item.badge ? (
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-sm font-semibold bg-slate-700 text-emerald-300 border border-slate-600">
+                          {item.badge}
+                        </span>
+                      ) : (
+                        <ChevronRight
+                          className={`w-3.5 h-3.5 shrink-0 transition ${
+                            isActive ? 'opacity-100 text-emerald-400' : 'opacity-0'
+                          }`}
+                        />
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      {/* Sidebar Footer */}
+      <div className="p-3 border-t border-slate-800 bg-slate-950/60 text-[11px] text-slate-400 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-sm bg-emerald-900/60 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-mono font-bold text-xs shrink-0">
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'F'}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">
+                {user?.name || 'Farm Owner'}
+              </p>
+              <p className="text-[10px] font-mono text-slate-400 truncate">
+                {user?.email || 'owner@farm.com'}
               </p>
             </div>
           </div>
+
+          <button
+            onClick={handleLogout}
+            title="Logout"
+            className="p-1.5 rounded-sm text-slate-400 hover:text-rose-400 hover:bg-slate-800 border border-transparent hover:border-slate-700 transition cursor-pointer shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        {/* Navigation items */}
-        <div className="flex-1 py-6 px-4 space-y-1.5 overflow-y-auto">
-          <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Main Management
-          </div>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={() => setMobileMenuOpen(false)}
-                end={item.path === '/'}
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition group ${
-                    isActive
-                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/30 font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-                  }`
-                }
+        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-400">
+          <span>v2.0 • MySQL</span>
+          <span className="flex items-center gap-1.5 text-emerald-400">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+            LIVE
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex bg-slate-100/70 font-sans text-slate-900">
+      {/* Desktop Docked Sidebar */}
+      {desktopSidebarOpen && (
+        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print">
+          <SidebarContent />
+        </aside>
+      )}
+
+      {/* Collapsed Desktop Handle */}
+      {!desktopSidebarOpen && (
+        <button
+          onClick={() => setDesktopSidebarOpen(true)}
+          className="hidden lg:flex fixed left-0 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-2 py-3 px-1.5 bg-slate-900 text-slate-300 hover:text-white border border-l-0 border-slate-700 rounded-r-md shadow-lg transition cursor-pointer no-print"
+          title="Open Sidebar"
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <PanelLeftOpen className="w-3.5 h-3.5 text-emerald-400" />
+          <span
+            className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-300"
+            style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          >
+            MENU
+          </span>
+        </button>
+      )}
+
+      {/* Mobile Slide-over Drawer */}
+      {mobileMenuOpen && (
+        <>
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden animate-fade-in"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="fixed inset-y-0 left-0 w-64 z-50 shadow-2xl lg:hidden">
+            <SidebarContent isMobile />
+          </aside>
+        </>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
+        {/* Sticky Top Navbar */}
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs no-print w-full">
+          <div className="px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3 max-w-7xl mx-auto">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                onClick={() => {
+                  if (window.innerWidth >= 1024) {
+                    setDesktopSidebarOpen(!desktopSidebarOpen);
+                  } else {
+                    setMobileMenuOpen(!mobileMenuOpen);
+                  }
+                }}
+                className="w-9 h-9 rounded-sm border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Toggle navigation"
               >
-                {({ isActive }) => (
-                  <>
-                    <div className="flex items-center gap-3">
-                      <Icon
-                        className={`w-5 h-5 transition ${
-                          isActive
-                            ? 'text-white'
-                            : 'text-slate-400 group-hover:text-emerald-400'
-                        }`}
-                      />
-                      <div>
-                        <div>{item.name}</div>
-                        <div
-                          className={`text-[11px] font-normal leading-tight ${
-                            isActive ? 'text-emerald-100' : 'text-slate-400'
-                          }`}
-                        >
-                          {item.description}
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      className={`w-4 h-4 transition ${
-                        isActive
-                          ? 'opacity-100 text-white'
-                          : 'opacity-0 -translate-x-1 group-hover:opacity-60 group-hover:translate-x-0'
-                      }`}
-                    />
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </div>
+                <Menu className="w-4 h-4" />
+              </button>
 
-        {/* User Card & Logout in Footer */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/50">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-emerald-900/60 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'F'}
+              <div className="w-8 h-8 rounded-sm bg-slate-900 flex items-center justify-center text-emerald-400 shrink-0">
+                <Sprout className="w-4 h-4" />
               </div>
+
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">
-                  {user?.name || 'Farm Owner'}
-                </p>
-                <p className="text-[11px] text-slate-400 truncate">
-                  {user?.email || 'owner@farm.com'}
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-sm text-slate-900 tracking-tight">
+                    FarmHishab
+                  </span>
+                  <span className="hidden sm:inline-block text-[10px] font-mono font-semibold uppercase px-1.5 py-0.2 rounded-sm bg-slate-100 border border-slate-200 text-slate-700">
+                    VETERINARY &amp; LIVESTOCK
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 truncate">
+                  {user?.farmName || 'Green Meadows Dairy & Livestock Farm'}
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={handleLogout}
-              title="Logout"
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-mono font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                {user?.name || 'Owner'}
+              </span>
+              <button
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-xs font-semibold transition cursor-pointer"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </aside>
+        </header>
 
-      {/* Backdrop overlay for mobile */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 md:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <Outlet />
-      </main>
+        {/* Main Content */}
+        <main className="flex-1 overflow-x-clip overflow-y-auto p-3 sm:p-6 lg:p-7 max-w-7xl w-full mx-auto">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

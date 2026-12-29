@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChevronRight } from 'lucide-react';
 
 export default function MetricCard({
   title,
@@ -9,37 +10,38 @@ export default function MetricCard({
   trendPositive,
   colorScheme = 'emerald', // emerald, slate, amber, blue, rose
   badge,
+  onClick,
 }) {
   const colorMap = {
     emerald: {
-      bg: 'bg-emerald-50/70',
-      border: 'border-emerald-100',
-      iconBg: 'bg-emerald-500/10 text-emerald-600',
-      badgeBg: 'bg-emerald-100 text-emerald-800',
+      iconText: 'text-emerald-600',
+      badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      dot: 'bg-emerald-500',
+      valueText: 'text-slate-900',
     },
     slate: {
-      bg: 'bg-slate-50',
-      border: 'border-slate-200',
-      iconBg: 'bg-slate-500/10 text-slate-700',
-      badgeBg: 'bg-slate-200 text-slate-800',
+      iconText: 'text-slate-800',
+      badgeBg: 'bg-slate-100 text-slate-700 border-slate-200',
+      dot: 'bg-slate-500',
+      valueText: 'text-slate-900',
     },
     amber: {
-      bg: 'bg-amber-50/70',
-      border: 'border-amber-100',
-      iconBg: 'bg-amber-500/10 text-amber-600',
-      badgeBg: 'bg-amber-100 text-amber-800',
+      iconText: 'text-amber-600',
+      badgeBg: 'bg-amber-50 text-amber-800 border-amber-200',
+      dot: 'bg-amber-500',
+      valueText: 'text-slate-900',
     },
     blue: {
-      bg: 'bg-sky-50/70',
-      border: 'border-sky-100',
-      iconBg: 'bg-sky-500/10 text-sky-600',
-      badgeBg: 'bg-sky-100 text-sky-800',
+      iconText: 'text-sky-600',
+      badgeBg: 'bg-sky-50 text-sky-700 border-sky-200',
+      dot: 'bg-sky-500',
+      valueText: 'text-slate-900',
     },
     rose: {
-      bg: 'bg-rose-50/70',
-      border: 'border-rose-100',
-      iconBg: 'bg-rose-500/10 text-rose-600',
-      badgeBg: 'bg-rose-100 text-rose-800',
+      iconText: 'text-rose-600',
+      badgeBg: 'bg-rose-50 text-rose-700 border-rose-200',
+      dot: 'bg-rose-500',
+      valueText: 'text-rose-700',
     },
   };
 
@@ -47,47 +49,54 @@ export default function MetricCard({
 
   return (
     <div
-      className={`rounded-2xl border ${scheme.border} bg-white p-5 shadow-xs hover:shadow-md transition duration-200`}
+      onClick={onClick}
+      className="bg-white p-3.5 rounded-sm border border-slate-200 shadow-xs flex flex-col justify-between hover:border-slate-400 hover:shadow-md transition-all cursor-pointer select-none group"
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-            {title}
-          </span>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              {value}
+      <div>
+        <div className="flex items-center justify-between text-slate-500 mb-1">
+          <span className="text-xs uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+            {Icon && <Icon className={`w-4 h-4 shrink-0 ${scheme.iconText}`} />}
+            <span className="font-extrabold text-slate-900 text-xs truncate">
+              {title}
             </span>
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
             {badge && (
               <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${scheme.badgeBg}`}
+                className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-sm border ${scheme.badgeBg}`}
               >
                 {badge}
               </span>
             )}
+            <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-800 group-hover:translate-x-0.5 transition-all" />
           </div>
-          {subtitle && (
-            <p className="mt-1 text-xs text-slate-600">{subtitle}</p>
-          )}
         </div>
 
-        {Icon && (
-          <div className={`p-3 rounded-xl ${scheme.iconBg}`}>
-            <Icon className="w-5 h-5" />
-          </div>
-        )}
+        <p className={`text-2xl font-mono font-black mt-1 tracking-tight ${scheme.valueText}`}>
+          {value}
+        </p>
       </div>
 
-      {trend !== undefined && (
-        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5 text-xs">
-          <span
-            className={`font-semibold ${
-              trendPositive ? 'text-emerald-600' : 'text-rose-600'
-            }`}
-          >
-            {trend}
-          </span>
-          <span className="text-slate-600">vs yesterday</span>
+      {/* Full-bleed Tinted Footer Sub-strip */}
+      {(subtitle || trend !== undefined) && (
+        <div className="mt-3 pt-2.5 space-y-1 bg-slate-50/70 -mx-3.5 -mb-3.5 p-3 rounded-b-sm border-t border-slate-200">
+          {subtitle && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600 font-medium flex items-center gap-1.5 truncate">
+                <span className={`w-2 h-2 rounded-full shrink-0 inline-block ${scheme.dot}`} />
+                <span className="truncate">{subtitle}</span>
+              </span>
+              {trend !== undefined && (
+                <span
+                  className={`font-mono font-bold shrink-0 ${
+                    trendPositive ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {trend}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

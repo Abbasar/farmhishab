@@ -10,25 +10,23 @@ import {
   Calendar,
   AlertCircle,
   ReceiptText,
-  FileSpreadsheet,
 } from 'lucide-react';
 import api from '../api/axios';
 import Badge from '../components/Badge';
 import Modal from '../components/Modal';
+import MetricCard from '../components/MetricCard';
 
 export default function Ledger() {
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Filters
   const [typeFilter, setTypeFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [search, setSearch] = useState('');
 
-  // Add Transaction Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const initialForm = {
     type: 'income',
@@ -91,9 +89,7 @@ export default function Ledger() {
       setIsAddModalOpen(false);
       fetchTransactions();
     } catch (err) {
-      setFormError(
-        err.response?.data?.message || 'Failed to record transaction'
-      );
+      setFormError(err.response?.data?.message || 'Failed to record transaction');
     } finally {
       setSubmitting(false);
     }
@@ -111,123 +107,103 @@ export default function Ledger() {
   };
 
   return (
-    <div className="flex-1 p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4">
+      {/* Page Header & Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-sm border border-slate-200 shadow-xs">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Farm Financial Ledger & Accounting
+          <h1 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <span>Farm Financial Ledger &amp; Accounting</span>
+            <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-sm bg-slate-100 border border-slate-200 text-slate-600">
+              {transactions.length} ENTRIES
+            </span>
           </h1>
-          <p className="text-xs text-slate-600 mt-1">
+          <p className="text-[11px] text-slate-500 mt-0.5">
             Track daily milk revenue, livestock sales, feed costs, medicines, and operational expenses
           </p>
         </div>
 
         <button
           onClick={handleOpenAdd}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-md shadow-emerald-600/30 transition cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Log New Transaction</span>
         </button>
       </div>
 
-      {/* Summary Cards */}
+      {/* Summary KPI Cards */}
       {summary && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-white border border-emerald-100 shadow-xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 uppercase">
-              <span>Total Revenue / Income</span>
-              <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
-                <TrendingUp className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-emerald-600">
-              ৳{summary.totalIncome.toLocaleString()}
-            </div>
-            <p className="text-[11px] text-slate-600 mt-1">
-              From milk sales, animal sales & products
-            </p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-rose-100 shadow-xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 uppercase">
-              <span>Total Expenses</span>
-              <div className="p-2 rounded-lg bg-rose-50 text-rose-600">
-                <TrendingDown className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-rose-600">
-              ৳{summary.totalExpense.toLocaleString()}
-            </div>
-            <p className="text-[11px] text-slate-600 mt-1">
-              Feed inventory, vaccines, labor & utilities
-            </p>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 uppercase">
-              <span>Net Farm Balance</span>
-              <div className="p-2 rounded-lg bg-slate-100 text-slate-700">
-                <DollarSign className="w-4 h-4" />
-              </div>
-            </div>
-            <div
-              className={`mt-2 text-2xl sm:text-3xl font-black ${
-                summary.netBalance >= 0 ? 'text-emerald-700' : 'text-rose-700'
-              }`}
-            >
-              {summary.netBalance >= 0 ? '+' : '-'}৳{Math.abs(summary.netBalance).toLocaleString()}
-            </div>
-            <p className="text-[11px] text-slate-600 mt-1">
-              {summary.netBalance >= 0
-                ? 'Profitable cash flow'
-                : 'Deficit balance'}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <MetricCard
+            title="Total Revenue"
+            value={`৳${summary.totalIncome.toLocaleString()}`}
+            subtitle="Milk sales, animal sales & products"
+            icon={TrendingUp}
+            colorScheme="emerald"
+            badge="INCOME"
+          />
+          <MetricCard
+            title="Total Expenses"
+            value={`৳${summary.totalExpense.toLocaleString()}`}
+            subtitle="Feed, vaccines, labor & utilities"
+            icon={TrendingDown}
+            colorScheme="rose"
+            badge="EXPENSE"
+          />
+          <MetricCard
+            title="Net Farm Balance"
+            value={`${summary.netBalance >= 0 ? '+' : '-'}৳${Math.abs(summary.netBalance).toLocaleString()}`}
+            subtitle={summary.netBalance >= 0 ? 'Profitable cash flow' : 'Deficit balance'}
+            icon={DollarSign}
+            colorScheme={summary.netBalance >= 0 ? 'emerald' : 'rose'}
+            badge={summary.netBalance >= 0 ? 'SURPLUS' : 'DEFICIT'}
+          />
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <form onSubmit={handleSearch} className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Filter & Search Bar */}
+      <div className="bg-white p-3 rounded-sm border border-slate-200 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-3">
+        <form onSubmit={handleSearch} className="relative w-full lg:w-72">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search notes, reference..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full pl-8 pr-3 py-1.5 text-xs"
           />
         </form>
 
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <Filter className="w-3.5 h-3.5" />
-            <span className="font-medium">Type:</span>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 bg-white"
-            >
-              <option value="all">All Types</option>
-              <option value="income">Income (+)</option>
-              <option value="expense">Expense (-)</option>
-            </select>
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-sm border border-slate-200">
+            {['all', 'income', 'expense'].map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(t)}
+                className={`px-2.5 py-1 text-xs rounded-sm capitalize transition cursor-pointer ${
+                  typeFilter === t
+                    ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t === 'all' ? 'All' : t}
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <span className="font-medium">Category:</span>
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 bg-white"
+              className="px-2.5 py-1 text-xs"
             >
               <option value="all">All Categories</option>
               <option value="milk_sale">Milk Sale</option>
               <option value="animal_sale">Animal Sale</option>
               <option value="feed_purchase">Feed Purchase</option>
-              <option value="medicine_treatment">Medicine & Vaccines</option>
+              <option value="medicine_treatment">Medicine &amp; Vaccines</option>
               <option value="veterinary_service">Veterinary Service</option>
               <option value="labor_wages">Labor Wages</option>
               <option value="equipment_maintenance">Equipment</option>
@@ -237,65 +213,68 @@ export default function Ledger() {
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <Calendar className="w-3.5 h-3.5" />
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+              className="px-2 py-1 text-xs font-mono"
             />
-            <span>to</span>
+            <span className="text-slate-400">—</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+              className="px-2 py-1 text-xs font-mono"
             />
           </div>
         </div>
       </div>
 
-      {/* Transactions Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+      {/* Dense Enterprise Transactions Table */}
+      <div className="bg-white rounded-sm border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-100 text-slate-600 uppercase font-semibold text-[11px] tracking-wider">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[11px] tracking-wider">
               <tr>
-                <th className="px-5 py-3.5">Date</th>
-                <th className="px-5 py-3.5">Type & Category</th>
-                <th className="px-5 py-3.5">Description & Reference</th>
-                <th className="px-5 py-3.5">Payment Method</th>
-                <th className="px-5 py-3.5 text-right">Amount (৳)</th>
-                <th className="px-5 py-3.5 text-right">Action</th>
+                <th className="py-2.5 px-3 text-center w-12">#</th>
+                <th className="py-2.5 px-3">Date</th>
+                <th className="py-2.5 px-3">Type &amp; Category</th>
+                <th className="py-2.5 px-3">Description &amp; Reference</th>
+                <th className="py-2.5 px-3">Method</th>
+                <th className="py-2.5 px-3 text-right">Amount (৳)</th>
+                <th className="py-2.5 px-3 text-center w-16">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-600">
-                    Loading financial ledger...
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500 font-mono">
+                    LOADING FINANCIAL LEDGER...
                   </td>
                 </tr>
               ) : transactions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-600">
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                     No transactions found for the selected criteria.
                   </td>
                 </tr>
               ) : (
-                transactions.map((tx) => (
-                  <tr
-                    key={tx._id}
-                    className="hover:bg-slate-50/70 transition duration-150"
-                  >
-                    <td className="px-5 py-4 font-medium text-slate-700">
+                transactions.map((tx, idx) => (
+                  <tr key={tx._id} className="hover:bg-slate-50/80 transition duration-150">
+                    <td className="py-2.5 px-3 text-center">
+                      <span className="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-sm bg-slate-100 border border-slate-200 font-mono font-bold text-slate-700 text-[11px]">
+                        {idx + 1}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
                       {new Date(tx.date).toLocaleDateString('en-US', {
                         year: 'numeric',
                         month: 'short',
                         day: 'numeric',
                       })}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="py-2.5 px-3">
                       <div className="flex items-center gap-2">
                         <Badge type="transaction" value={tx.type} />
                         <span className="font-semibold text-slate-800 capitalize">
@@ -303,34 +282,33 @@ export default function Ledger() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-5 py-4">
-                      <p className="font-medium text-slate-900">{tx.notes || '-'}</p>
+                    <td className="py-2.5 px-3">
+                      <p className="font-medium text-slate-900">{tx.notes || '—'}</p>
                       {tx.reference && (
-                        <p className="text-[11px] text-slate-600 mt-0.5 font-mono">
-                          Ref: {tx.reference}
+                        <p className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                          REF: {tx.reference}
                         </p>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-slate-600 capitalize">
+                    <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px] uppercase">
                       {tx.paymentMethod.replace(/_/g, ' ')}
                     </td>
-                    <td className="px-5 py-4 text-right">
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <span
-                        className={`text-sm font-extrabold ${
-                          tx.type === 'income'
-                            ? 'text-emerald-600'
-                            : 'text-rose-600'
+                        className={`font-mono font-extrabold ${
+                          tx.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
                         {tx.type === 'income' ? '+' : '-'}৳{tx.amount.toLocaleString()}
                       </span>
                     </td>
-                    <td className="px-5 py-4 text-right">
+                    <td className="py-2.5 px-3 text-center">
                       <button
                         onClick={() => handleDeleteTransaction(tx._id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                        className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                        title="Delete Entry"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
@@ -345,59 +323,57 @@ export default function Ledger() {
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Record Farm Financial Transaction"
+        title="Record Financial Transaction"
+        eyebrow="LEDGER ENTRY"
+        icon={ReceiptText}
       >
         {formError && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-sm bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
             <span>{formError}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmitTransaction} className="space-y-4 text-xs">
+        <form onSubmit={handleSubmitTransaction} className="space-y-3.5 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Transaction Flow *
-            </label>
-            <div className="grid grid-cols-2 gap-3">
+            <label className="block font-semibold text-slate-700 mb-1">Transaction Flow *</label>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setFormData({ ...formData, type: 'income', category: 'milk_sale' })}
-                className={`py-2.5 px-4 rounded-xl font-bold border text-center transition flex items-center justify-center gap-2 ${
+                className={`py-2 px-3 rounded-sm font-bold border text-center transition flex items-center justify-center gap-1.5 cursor-pointer ${
                   formData.type === 'income'
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <TrendingUp className="w-4 h-4" />
-                <span>Income / Revenue (+)</span>
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>Income (+)</span>
               </button>
               <button
                 type="button"
-                onClick={() => setFormData({ ...formData, type: 'expense', category: 'feed_purchase' })}
-                className={`py-2.5 px-4 rounded-xl font-bold border text-center transition flex items-center justify-center gap-2 ${
+                onClick={() =>
+                  setFormData({ ...formData, type: 'expense', category: 'feed_purchase' })
+                }
+                className={`py-2 px-3 rounded-sm font-bold border text-center transition flex items-center justify-center gap-1.5 cursor-pointer ${
                   formData.type === 'expense'
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                    ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <TrendingDown className="w-4 h-4" />
-                <span>Expense / Cost (-)</span>
+                <TrendingDown className="w-3.5 h-3.5" />
+                <span>Expense (-)</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Category *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Category *</label>
               <select
                 value={formData.category}
-                onChange={(e) =>
-                  setFormData({ ...formData, category: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white capitalize"
+                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                className="w-full px-3 py-1.5 capitalize"
               >
                 {formData.type === 'income' ? (
                   <>
@@ -407,12 +383,12 @@ export default function Ledger() {
                   </>
                 ) : (
                   <>
-                    <option value="feed_purchase">Feed & Fodder Purchase</option>
-                    <option value="medicine_treatment">Medicine & Vaccines</option>
+                    <option value="feed_purchase">Feed &amp; Fodder Purchase</option>
+                    <option value="medicine_treatment">Medicine &amp; Vaccines</option>
                     <option value="veterinary_service">Veterinary Fees</option>
                     <option value="labor_wages">Labor / Milker Wages</option>
-                    <option value="equipment_maintenance">Equipment & Maintenance</option>
-                    <option value="utility_bills">Electricity & Water</option>
+                    <option value="equipment_maintenance">Equipment &amp; Maintenance</option>
+                    <option value="utility_bills">Electricity &amp; Water</option>
                     <option value="other_expense">Other Farm Expense</option>
                   </>
                 )}
@@ -420,50 +396,38 @@ export default function Ledger() {
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Amount (৳) *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Amount (৳) *</label>
               <input
                 type="number"
                 step="0.01"
                 min="1"
                 required
                 value={formData.amount}
-                onChange={(e) =>
-                  setFormData({ ...formData, amount: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 placeholder="4200"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 font-bold"
+                className="w-full px-3 py-1.5 font-mono font-bold"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Date *
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Date *</label>
               <input
                 type="date"
                 required
                 value={formData.date}
-                onChange={(e) =>
-                  setFormData({ ...formData, date: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white"
+                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                className="w-full px-3 py-1.5 font-mono"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Payment Method
-              </label>
+              <label className="block font-semibold text-slate-700 mb-1">Payment Method</label>
               <select
                 value={formData.paymentMethod}
-                onChange={(e) =>
-                  setFormData({ ...formData, paymentMethod: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white capitalize"
+                onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
+                className="w-full px-3 py-1.5 capitalize"
               >
                 <option value="cash">Cash</option>
                 <option value="mobile_banking">Mobile Banking (bKash/Nagad)</option>
@@ -481,41 +445,35 @@ export default function Ledger() {
             <input
               type="text"
               value={formData.reference}
-              onChange={(e) =>
-                setFormData({ ...formData, reference: e.target.value })
-              }
+              onChange={(e) => setFormData({ ...formData, reference: e.target.value })}
               placeholder="e.g. INV-2026-401 / PO-982"
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+              className="w-full px-3 py-1.5 font-mono"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Description / Notes
-            </label>
+            <label className="block font-semibold text-slate-700 mb-1">Description / Notes</label>
             <textarea
               rows={2}
               value={formData.notes}
-              onChange={(e) =>
-                setFormData({ ...formData, notes: e.target.value })
-              }
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               placeholder="e.g. Sold 60L raw milk to dairy depot @ 70 BDT/L"
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+              className="w-full px-3 py-1.5"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition"
+              className="px-3.5 py-1.5 border border-slate-200 rounded-sm text-slate-700 hover:bg-slate-50 font-semibold transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition"
+              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
             >
               {submitting ? 'Recording...' : 'Record Transaction'}
             </button>

@@ -1,20 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Scale,
-  Plus,
   Trash2,
-  Sparkles,
   Save,
   FolderOpen,
-  HelpCircle,
-  AlertCircle,
   CheckCircle2,
-  ArrowRight,
-  TrendingUp,
-  DollarSign,
   Activity,
   Layers,
-  ChevronRight,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
@@ -23,9 +15,7 @@ export default function RationPlanner() {
   const [animals, setAnimals] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [savedRations, setSavedRations] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  // Animal Requirements Parameters
   const [selectedAnimalId, setSelectedAnimalId] = useState('');
   const [species, setSpecies] = useState('cow');
   const [targetWeight, setTargetWeight] = useState(450);
@@ -33,10 +23,8 @@ export default function RationPlanner() {
   const [milkFatPercentage, setMilkFatPercentage] = useState(4.0);
   const [animalGroup, setAnimalGroup] = useState('High-Yielding Lactating Cows');
 
-  // Formulated Ingredients
   const [selectedIngredients, setSelectedIngredients] = useState([]);
 
-  // Save Plan Modal
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
   const [planName, setPlanName] = useState('Daily Lactating Dairy TMR');
@@ -44,11 +32,9 @@ export default function RationPlanner() {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState('');
 
-  // Fetch initial data
   useEffect(() => {
     const init = async () => {
       try {
-        setLoading(true);
         const [animalsRes, invRes, rationsRes] = await Promise.all([
           api.get('/animals'),
           api.get('/inventory'),
@@ -58,10 +44,8 @@ export default function RationPlanner() {
         if (animalsRes.data.success) setAnimals(animalsRes.data.data);
         if (invRes.data.success) {
           setInventoryItems(invRes.data.data);
-          // Set initial default ingredients from inventory if empty
           if (invRes.data.data.length > 0) {
-            const defaults = invRes.data.data.slice(0, 5).map((item, idx) => {
-              // Reasonable initial quantities
+            const defaults = invRes.data.data.slice(0, 5).map((item) => {
               let qty = 2;
               if (item.category.includes('Green') || item.category.includes('Forage')) qty = 20;
               else if (item.category.includes('Roughage') || item.name.includes('Straw')) qty = 3;
@@ -83,15 +67,12 @@ export default function RationPlanner() {
         if (rationsRes.data.success) setSavedRations(rationsRes.data.data);
       } catch (err) {
         console.error('Error initializing ration planner:', err);
-      } finally {
-        setLoading(false);
       }
     };
 
     init();
   }, []);
 
-  // When an animal from herd is selected, populate parameters
   const handleAnimalSelect = (id) => {
     setSelectedAnimalId(id);
     if (!id) return;
@@ -111,13 +92,10 @@ export default function RationPlanner() {
     }
   };
 
-  // Scientific calculation of requirements (NRC / ICAR dairy standards)
   const requirements = useMemo(() => {
     const weight = Number(targetWeight) || 450;
     const milk = Number(dailyMilkYield) || 0;
     const fat = Number(milkFatPercentage) || 4.0;
-
-    // 4% FCM (Fat Corrected Milk)
     const fcm = milk * (0.4 + 0.15 * fat);
 
     let requiredDMI = 0;
@@ -129,7 +107,6 @@ export default function RationPlanner() {
       requiredCPGrams = weight * 1.5 + 85 * milk;
       requiredMEMJ = 0.45 * Math.pow(weight, 0.75) + 4.8 * milk;
     } else {
-      // Cattle
       requiredDMI = weight * 0.022 + 0.33 * fcm;
       requiredCPGrams = weight * 0.9 + 88 * fcm;
       requiredMEMJ = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
@@ -146,7 +123,6 @@ export default function RationPlanner() {
     };
   }, [species, targetWeight, dailyMilkYield, milkFatPercentage]);
 
-  // Formulated Nutritional Totals
   const formulatedTotals = useMemo(() => {
     let freshKg = 0;
     let totalDM = 0;
@@ -186,8 +162,6 @@ export default function RationPlanner() {
       totalDM > 0 ? Number(((totalCPKg / totalDM) * 100).toFixed(2)) : 0;
     const energyDensityME =
       totalDM > 0 ? Number((totalEnergyMJ / totalDM).toFixed(2)) : 0;
-
-    // Cost per liter of milk produced
     const costPerLiter =
       dailyMilkYield > 0 ? Number((totalCost / dailyMilkYield).toFixed(2)) : 0;
 
@@ -204,7 +178,6 @@ export default function RationPlanner() {
     };
   }, [selectedIngredients, dailyMilkYield]);
 
-  // Progress Bar / Adequacy calculations
   const dmiRatio = requirements.dmi > 0 ? (formulatedTotals.totalDM / requirements.dmi) * 100 : 100;
   const cpRatio = requirements.cpGrams > 0 ? (formulatedTotals.totalCPGrams / requirements.cpGrams) * 100 : 100;
   const meRatio = requirements.meMJ > 0 ? (formulatedTotals.totalEnergyMJ / requirements.meMJ) * 100 : 100;
@@ -212,21 +185,21 @@ export default function RationPlanner() {
   const getAdequacyBadge = (ratio) => {
     if (ratio < 95) {
       return (
-        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-          Deficit ({Math.round(ratio)}%)
+        <span className="px-2 py-0.5 rounded-sm text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
+          DEFICIT ({Math.round(ratio)}%)
         </span>
       );
     }
     if (ratio > 115) {
       return (
-        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-          Surplus ({Math.round(ratio)}%)
+        <span className="px-2 py-0.5 rounded-sm text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
+          SURPLUS ({Math.round(ratio)}%)
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-        Balanced ({Math.round(ratio)}%)
+      <span className="px-2 py-0.5 rounded-sm text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        BALANCED ({Math.round(ratio)}%)
       </span>
     );
   };
@@ -341,34 +314,32 @@ export default function RationPlanner() {
   };
 
   return (
-    <div className="flex-1 p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4">
+      {/* Page Header & Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-sm border border-slate-200 shadow-xs">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Ration Formulation & Nutrition Balancer
-            </h1>
-            <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-emerald-300">
-              NRC Standards
+          <h1 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <span>Ration Formulation &amp; Nutrition Balancer</span>
+            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-700">
+              NRC STANDARDS
             </span>
-          </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Formulate balanced diets for dairy cows & goats: Dry Matter Intake, Crude Protein %, ME Energy & daily cost
+          </h1>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Formulate balanced diets: Dry Matter Intake, Crude Protein %, ME Energy &amp; daily cost
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsPlansModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-xs transition cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5 text-sky-600" />
-            <span>Saved Plans ({savedRations.length})</span>
+            <span>Saved Plans (<span className="font-mono">{savedRations.length}</span>)</span>
           </button>
           <button
             onClick={() => setIsSaveModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold shadow-md shadow-emerald-600/30 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save Formulation</span>
@@ -376,20 +347,20 @@ export default function RationPlanner() {
         </div>
       </div>
 
-      {/* Step 1: Animal Specifications & Requirements Banner */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <h2 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-            <Activity className="w-4 h-4 text-emerald-600" />
-            <span>Step 1: Animal Target & Nutritional Requirements</span>
+      {/* Step 1: Animal Specifications */}
+      <div className="bg-white rounded-sm border border-slate-200 p-4 shadow-xs space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+          <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2">
+            <Activity className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Step 1: Animal Target &amp; Nutritional Requirements</span>
           </h2>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-600">Select Herd Animal:</span>
+            <span className="text-[11px] font-mono uppercase text-slate-500">Herd Animal:</span>
             <select
               value={selectedAnimalId}
               onChange={(e) => handleAnimalSelect(e.target.value)}
-              className="text-xs border border-slate-200 rounded-lg px-2.5 py-1 bg-white font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500"
+              className="text-xs px-2.5 py-1 font-medium"
             >
               <option value="">-- Manual Target --</option>
               {animals.map((a) => (
@@ -401,14 +372,13 @@ export default function RationPlanner() {
           </div>
         </div>
 
-        {/* Inputs for weight, milk yield, etc. */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Species</label>
             <select
               value={species}
               onChange={(e) => setSpecies(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-medium"
+              className="w-full px-2.5 py-1.5 font-medium"
             >
               <option value="cow">Dairy Cow / Cattle</option>
               <option value="goat">Dairy Goat</option>
@@ -418,36 +388,30 @@ export default function RationPlanner() {
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">
-              Body Weight (kg)
-            </label>
+            <label className="block font-semibold text-slate-600 mb-1">Body Weight (kg)</label>
             <input
               type="number"
               min="10"
               value={targetWeight}
               onChange={(e) => setTargetWeight(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+              className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">
-              Daily Milk Yield (Liters/day)
-            </label>
+            <label className="block font-semibold text-slate-600 mb-1">Daily Milk Yield (L)</label>
             <input
               type="number"
               step="0.5"
               min="0"
               value={dailyMilkYield}
               onChange={(e) => setDailyMilkYield(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+              className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">
-              Milk Fat %
-            </label>
+            <label className="block font-semibold text-slate-600 mb-1">Milk Fat %</label>
             <input
               type="number"
               step="0.1"
@@ -455,151 +419,143 @@ export default function RationPlanner() {
               max="10"
               value={milkFatPercentage}
               onChange={(e) => setMilkFatPercentage(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium"
+              className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
           </div>
         </div>
 
-        {/* Requirements Banner */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-            <span className="text-slate-600 block">Required Dry Matter (DMI)</span>
-            <span className="text-xl font-extrabold text-slate-900">
-              {requirements.dmi} kg DM / day
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 text-xs">
+            <span className="text-[10px] font-mono uppercase text-slate-500 block">
+              Required Dry Matter (DMI)
             </span>
-            <span className="text-[11px] text-slate-600 block mt-0.5">
-              ~{((requirements.dmi / targetWeight) * 100).toFixed(1)}% of body weight
+            <span className="text-lg font-mono font-black text-slate-900">
+              {requirements.dmi} kg DM/d
+            </span>
+            <span className="text-[11px] font-mono text-slate-500 block">
+              ~{((requirements.dmi / targetWeight) * 100).toFixed(1)}% BW
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs">
-            <span className="text-emerald-700 block">Required Crude Protein (CP)</span>
-            <span className="text-xl font-extrabold text-emerald-900">
+          <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
+            <span className="text-[10px] font-mono uppercase text-emerald-700 block">
+              Required Crude Protein (CP)
+            </span>
+            <span className="text-lg font-mono font-black text-emerald-900">
               {requirements.cpPercentage}% ({requirements.cpGrams}g)
             </span>
-            <span className="text-[11px] text-emerald-600 block mt-0.5">
-              Maintenance + {dailyMilkYield}L milk protein
+            <span className="text-[11px] font-mono text-emerald-700 block">
+              Maint + {dailyMilkYield}L Milk
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 text-xs">
-            <span className="text-sky-700 block">Required Energy (ME)</span>
-            <span className="text-xl font-extrabold text-sky-900">
+          <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
+            <span className="text-[10px] font-mono uppercase text-sky-700 block">
+              Required Energy (ME)
+            </span>
+            <span className="text-lg font-mono font-black text-sky-900">
               {requirements.meMJ} MJ ME
             </span>
-            <span className="text-[11px] text-sky-600 block mt-0.5">
+            <span className="text-[11px] font-mono text-sky-700 block">
               Metabolizable energy target
             </span>
           </div>
         </div>
       </div>
 
-      {/* Step 2: Formulation Feed Selection & Ingredient Allocator */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+      {/* Step 2: Ingredient Allocation */}
+      <div className="bg-white rounded-sm border border-slate-200 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
           <div>
-            <h2 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <Layers className="w-4 h-4 text-emerald-600" />
+            <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2">
+              <Layers className="w-3.5 h-3.5 text-emerald-600" />
               <span>Step 2: Feed Ingredient Allocation (Daily Fresh Intake)</span>
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Adjust fresh kilograms. Nutritional values and costs update dynamically in real time.
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Adjust fresh kilograms. Nutritional values and costs recalculate live.
             </p>
           </div>
 
-          {/* Quick add from inventory dropdown */}
-          <div className="flex items-center gap-2">
-            <select
-              onChange={(e) => {
-                const item = inventoryItems.find((i) => i._id === e.target.value);
-                if (item) {
-                  handleAddIngredientFromInventory(item);
-                  e.target.value = '';
-                }
-              }}
-              defaultValue=""
-              className="text-xs border border-emerald-300 rounded-xl px-3 py-1.5 bg-emerald-50/60 font-semibold text-emerald-800 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-            >
-              <option value="" disabled>
-                + Add Ingredient from Farm Inventory
+          <select
+            onChange={(e) => {
+              const item = inventoryItems.find((i) => i._id === e.target.value);
+              if (item) {
+                handleAddIngredientFromInventory(item);
+                e.target.value = '';
+              }
+            }}
+            defaultValue=""
+            className="text-xs border border-emerald-300 rounded-sm px-2.5 py-1.5 bg-emerald-50 font-semibold text-emerald-800 cursor-pointer"
+          >
+            <option value="" disabled>
+              + Add Ingredient from Inventory
+            </option>
+            {inventoryItems.map((item) => (
+              <option key={item._id} value={item._id}>
+                {item.name} ({item.category}) - ৳{item.costPerKg}/kg
               </option>
-              {inventoryItems.map((item) => (
-                <option key={item._id} value={item._id}>
-                  {item.name} ({item.category}) - ৳{item.costPerKg}/kg
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
         </div>
 
-        {/* Ingredients Interactive Table */}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto border border-slate-200 rounded-sm">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-100 text-slate-600 font-semibold text-[11px] tracking-wider uppercase">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-[11px] tracking-wider uppercase">
               <tr>
-                <th className="px-4 py-3">Ingredient</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3 w-36">Daily Fresh (kg)</th>
-                <th className="px-4 py-3">Cost / kg</th>
-                <th className="px-4 py-3">Dry Matter (kg)</th>
-                <th className="px-4 py-3">Protein (kg CP)</th>
-                <th className="px-4 py-3">Energy (MJ)</th>
-                <th className="px-4 py-3">Daily Cost</th>
-                <th className="px-4 py-3 text-right">Remove</th>
+                <th className="py-2 px-3">Ingredient</th>
+                <th className="py-2 px-3">Category</th>
+                <th className="py-2 px-3 text-center w-32">Fresh (kg)</th>
+                <th className="py-2 px-3 text-right">Cost/kg</th>
+                <th className="py-2 px-3 text-right">DM (kg)</th>
+                <th className="py-2 px-3 text-right">CP (kg)</th>
+                <th className="py-2 px-3 text-right">ME (MJ)</th>
+                <th className="py-2 px-3 text-right">Cost (৳)</th>
+                <th className="py-2 px-3 text-center w-12">Del</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {selectedIngredients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-600 italic">
+                  <td colSpan={9} className="px-4 py-6 text-center text-slate-500">
                     No ingredients added yet. Select an ingredient from the dropdown above.
                   </td>
                 </tr>
               ) : (
                 formulatedTotals.breakdown.map((item, index) => (
-                  <tr key={item._id || index} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-bold text-slate-800">
-                      {item.name}
+                  <tr key={item._id || index} className="hover:bg-slate-50/80">
+                    <td className="py-2 px-3 font-bold text-slate-900">{item.name}</td>
+                    <td className="py-2 px-3 text-slate-500 text-[11px]">{item.category}</td>
+                    <td className="py-2 px-3 text-center">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={item.quantityKg}
+                        onChange={(e) => handleUpdateQuantity(index, e.target.value)}
+                        className="w-20 px-2 py-1 text-center font-mono font-bold"
+                      />
                     </td>
-                    <td className="px-4 py-3 text-slate-600 text-[11px]">
-                      {item.category}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          value={item.quantityKg}
-                          onChange={(e) =>
-                            handleUpdateQuantity(index, e.target.value)
-                          }
-                          className="w-20 px-2 py-1 text-center font-bold border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500 bg-white"
-                        />
-                        <span className="text-slate-600 text-[11px]">kg</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="py-2 px-3 text-right font-mono text-slate-700">
                       ৳{item.costPerKg}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-slate-800">
-                      {item.itemDM} kg
+                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800">
+                      {item.itemDM}
                     </td>
-                    <td className="px-4 py-3 text-emerald-700 font-semibold">
-                      {item.itemCPKg} kg
+                    <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700">
+                      {item.itemCPKg}
                     </td>
-                    <td className="px-4 py-3 text-sky-700 font-semibold">
-                      {item.itemME} MJ
+                    <td className="py-2 px-3 text-right font-mono font-semibold text-sky-700">
+                      {item.itemME}
                     </td>
-                    <td className="px-4 py-3 font-extrabold text-slate-900">
+                    <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900">
                       ৳{item.itemCost}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="py-2 px-3 text-center">
                       <button
                         onClick={() => handleRemoveIngredient(index)}
-                        className="p-1 rounded text-slate-400 hover:text-rose-600 transition"
+                        className="p-1 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
@@ -607,28 +563,26 @@ export default function RationPlanner() {
               )}
             </tbody>
             {selectedIngredients.length > 0 && (
-              <tfoot className="bg-slate-50/80 font-bold border-t-2 border-slate-200 text-slate-900">
+              <tfoot className="bg-slate-50 font-mono font-bold border-t border-slate-200 text-slate-900">
                 <tr>
-                  <td className="px-4 py-3" colSpan={2}>
+                  <td className="py-2.5 px-3 font-sans" colSpan={2}>
                     Total Daily Ration Intake:
                   </td>
-                  <td className="px-4 py-3 font-extrabold text-emerald-800">
-                    {formulatedTotals.freshKg} kg fresh
+                  <td className="py-2.5 px-3 text-center text-emerald-800">
+                    {formulatedTotals.freshKg} kg
                   </td>
-                  <td className="px-4 py-3">-</td>
-                  <td className="px-4 py-3 text-slate-900">
-                    {formulatedTotals.totalDM} kg DM
+                  <td className="py-2.5 px-3 text-right">—</td>
+                  <td className="py-2.5 px-3 text-right">{formulatedTotals.totalDM} kg</td>
+                  <td className="py-2.5 px-3 text-right text-emerald-700">
+                    {formulatedTotals.crudeProteinPercentage}%
                   </td>
-                  <td className="px-4 py-3 text-emerald-700">
-                    {formulatedTotals.crudeProteinPercentage}% CP
-                  </td>
-                  <td className="px-4 py-3 text-sky-700">
+                  <td className="py-2.5 px-3 text-right text-sky-700">
                     {formulatedTotals.totalEnergyMJ} MJ
                   </td>
-                  <td className="px-4 py-3 font-black text-emerald-700 text-sm">
-                    ৳{formulatedTotals.totalCost} / day
+                  <td className="py-2.5 px-3 text-right font-black text-emerald-700">
+                    ৳{formulatedTotals.totalCost}
                   </td>
-                  <td className="px-4 py-3 text-right" />
+                  <td className="py-2.5 px-3" />
                 </tr>
               </tfoot>
             )}
@@ -636,112 +590,85 @@ export default function RationPlanner() {
         </div>
       </div>
 
-      {/* Step 3: Real-Time Nutritional Comparison & Adequacy vs Animal Requirement */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-        <h2 className="font-bold text-slate-800 text-sm flex items-center gap-2 border-b border-slate-100 pb-3">
-          <Scale className="w-4 h-4 text-emerald-600" />
-          <span>Step 3: Nutritional Adequacy vs. Animal Standard Requirement</span>
+      {/* Step 3: Adequacy Comparison */}
+      <div className="bg-white rounded-sm border border-slate-200 p-4 shadow-xs space-y-3.5">
+        <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 pb-2.5">
+          <Scale className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Step 3: Nutritional Adequacy vs. Standard Requirement</span>
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Comparison 1: Dry Matter Intake (DMI) */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-slate-800">
-                Dry Matter Intake (DMI)
-              </span>
+              <span className="font-bold text-xs text-slate-800">Dry Matter Intake (DMI)</span>
               {getAdequacyBadge(dmiRatio)}
             </div>
-
             <div className="flex items-baseline justify-between text-xs">
-              <span className="text-slate-600">Formulated:</span>
-              <span className="font-extrabold text-base text-slate-900">
+              <span className="text-slate-500">Formulated:</span>
+              <span className="font-mono font-extrabold text-base text-slate-900">
                 {formulatedTotals.totalDM} kg
               </span>
             </div>
-            <div className="flex items-baseline justify-between text-xs text-slate-600">
-              <span>Required Standard:</span>
-              <span className="font-semibold">{requirements.dmi} kg</span>
+            <div className="flex items-baseline justify-between text-xs text-slate-500">
+              <span>Required:</span>
+              <span className="font-mono font-semibold">{requirements.dmi} kg</span>
             </div>
-
-            <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
               <div
-                className={`h-2.5 rounded-full transition-all duration-500 ${
-                  dmiRatio < 95
-                    ? 'bg-amber-500'
-                    : dmiRatio > 115
-                    ? 'bg-blue-500'
-                    : 'bg-emerald-500'
+                className={`h-2 rounded-xs transition-all duration-300 ${
+                  dmiRatio < 95 ? 'bg-amber-500' : dmiRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${Math.min(dmiRatio, 100)}%` }}
               />
             </div>
           </div>
 
-          {/* Comparison 2: Crude Protein (CP) */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+          <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-slate-800">
-                Crude Protein (CP %)
-              </span>
+              <span className="font-bold text-xs text-slate-800">Crude Protein (CP %)</span>
               {getAdequacyBadge(cpRatio)}
             </div>
-
             <div className="flex items-baseline justify-between text-xs">
-              <span className="text-slate-600">Formulated CP:</span>
-              <span className="font-extrabold text-base text-emerald-700">
+              <span className="text-slate-500">Formulated:</span>
+              <span className="font-mono font-extrabold text-base text-emerald-700">
                 {formulatedTotals.crudeProteinPercentage}% ({formulatedTotals.totalCPGrams}g)
               </span>
             </div>
-            <div className="flex items-baseline justify-between text-xs text-slate-600">
-              <span>Required Standard:</span>
-              <span className="font-semibold">
+            <div className="flex items-baseline justify-between text-xs text-slate-500">
+              <span>Required:</span>
+              <span className="font-mono font-semibold">
                 {requirements.cpPercentage}% ({requirements.cpGrams}g)
               </span>
             </div>
-
-            <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
               <div
-                className={`h-2.5 rounded-full transition-all duration-500 ${
-                  cpRatio < 95
-                    ? 'bg-amber-500'
-                    : cpRatio > 115
-                    ? 'bg-blue-500'
-                    : 'bg-emerald-500'
+                className={`h-2 rounded-xs transition-all duration-300 ${
+                  cpRatio < 95 ? 'bg-amber-500' : cpRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${Math.min(cpRatio, 100)}%` }}
               />
             </div>
           </div>
 
-          {/* Comparison 3: Metabolizable Energy (ME) */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+          <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-slate-800">
-                Metabolizable Energy (ME)
-              </span>
+              <span className="font-bold text-xs text-slate-800">Metabolizable Energy (ME)</span>
               {getAdequacyBadge(meRatio)}
             </div>
-
             <div className="flex items-baseline justify-between text-xs">
-              <span className="text-slate-600">Formulated ME:</span>
-              <span className="font-extrabold text-base text-sky-700">
+              <span className="text-slate-500">Formulated:</span>
+              <span className="font-mono font-extrabold text-base text-sky-700">
                 {formulatedTotals.totalEnergyMJ} MJ
               </span>
             </div>
-            <div className="flex items-baseline justify-between text-xs text-slate-600">
-              <span>Required Standard:</span>
-              <span className="font-semibold">{requirements.meMJ} MJ</span>
+            <div className="flex items-baseline justify-between text-xs text-slate-500">
+              <span>Required:</span>
+              <span className="font-mono font-semibold">{requirements.meMJ} MJ</span>
             </div>
-
-            <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
               <div
-                className={`h-2.5 rounded-full transition-all duration-500 ${
-                  meRatio < 95
-                    ? 'bg-amber-500'
-                    : meRatio > 115
-                    ? 'bg-blue-500'
-                    : 'bg-emerald-500'
+                className={`h-2 rounded-xs transition-all duration-300 ${
+                  meRatio < 95 ? 'bg-amber-500' : meRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${Math.min(meRatio, 100)}%` }}
               />
@@ -749,29 +676,25 @@ export default function RationPlanner() {
           </div>
         </div>
 
-        {/* Economic Profitability Card */}
-        <div className="p-4 rounded-xl bg-emerald-900 text-white flex flex-col sm:flex-row items-center justify-between gap-4 mt-2">
+        {/* Economics Strip */}
+        <div className="p-3.5 rounded-sm bg-slate-900 text-white border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
-            <span className="text-xs text-emerald-200 font-semibold uppercase tracking-wider">
-              Ration Economics & Profitability
+            <span className="text-[10px] font-mono text-emerald-400 font-semibold uppercase tracking-wider">
+              RATION ECONOMICS &amp; PROFITABILITY
             </span>
-            <div className="flex items-baseline gap-4 mt-1">
+            <div className="flex flex-wrap items-baseline gap-4 mt-1">
               <div>
-                <span className="text-2xl font-black">
+                <span className="text-xl font-mono font-black">
                   ৳{formulatedTotals.totalCost}
                 </span>
-                <span className="text-xs text-emerald-300 ml-1">
-                  daily feed cost / animal
-                </span>
+                <span className="text-xs text-slate-400 ml-1.5">daily feed cost / animal</span>
               </div>
               {dailyMilkYield > 0 && (
-                <div className="border-l border-emerald-700 pl-4">
-                  <span className="text-2xl font-black">
+                <div className="border-l border-slate-700 pl-4">
+                  <span className="text-xl font-mono font-black text-emerald-400">
                     ৳{formulatedTotals.costPerLiter}
                   </span>
-                  <span className="text-xs text-emerald-300 ml-1">
-                    feed cost per Liter of milk produced
-                  </span>
+                  <span className="text-xs text-slate-400 ml-1.5">feed cost / Liter milk</span>
                 </div>
               )}
             </div>
@@ -779,9 +702,9 @@ export default function RationPlanner() {
 
           <button
             onClick={() => setIsSaveModalOpen(true)}
-            className="w-full sm:w-auto px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
+            className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-sm text-xs transition flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-500"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-3.5 h-3.5" />
             <span>Save This Formulation Plan</span>
           </button>
         </div>
@@ -792,27 +715,27 @@ export default function RationPlanner() {
         isOpen={isSaveModalOpen}
         onClose={() => setIsSaveModalOpen(false)}
         title="Save Ration Formulation Plan"
+        eyebrow="RATION PLAN"
+        icon={Save}
         maxWidth="max-w-md"
       >
         {saveSuccess && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <div className="mb-3 p-2.5 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>{saveSuccess}</span>
           </div>
         )}
 
-        <form onSubmit={handleSaveRationPlan} className="space-y-4 text-xs">
+        <form onSubmit={handleSaveRationPlan} className="space-y-3.5 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Plan Name *
-            </label>
+            <label className="block font-semibold text-slate-700 mb-1">Plan Name *</label>
             <input
               type="text"
               required
               value={planName}
               onChange={(e) => setPlanName(e.target.value)}
               placeholder="e.g. High Producing Milking Cow TMR"
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3 py-1.5"
             />
           </div>
 
@@ -825,35 +748,35 @@ export default function RationPlanner() {
               value={animalGroup}
               onChange={(e) => setAnimalGroup(e.target.value)}
               placeholder="e.g. Milking Herd Shed 1"
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3 py-1.5"
             />
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
-              Notes & Mixing Instructions
+              Notes &amp; Mixing Instructions
             </label>
             <textarea
               rows={2}
               value={planNotes}
               onChange={(e) => setPlanNotes(e.target.value)}
               placeholder="Feed in two halves (morning & evening), mix minerals uniformly..."
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3 py-1.5"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={() => setIsSaveModalOpen(false)}
-              className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition"
+              className="px-3.5 py-1.5 border border-slate-200 rounded-sm text-slate-700 hover:bg-slate-50 font-semibold transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition"
+              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
             >
               {saving ? 'Saving...' : 'Confirm & Save'}
             </button>
@@ -861,37 +784,40 @@ export default function RationPlanner() {
         </form>
       </Modal>
 
-      {/* Saved Plans Drawer / Modal */}
+      {/* Saved Plans Modal */}
       <Modal
         isOpen={isPlansModalOpen}
         onClose={() => setIsPlansModalOpen(false)}
         title="Saved Ration Formulation Plans"
+        eyebrow="TEMPLATES"
+        icon={FolderOpen}
         maxWidth="max-w-2xl"
       >
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {savedRations.length === 0 ? (
-            <p className="text-center text-xs text-slate-600 py-8">
+            <p className="text-center text-xs text-slate-500 py-8">
               No saved ration plans yet. Create and save your first formulation above!
             </p>
           ) : (
             savedRations.map((plan) => (
               <div
                 key={plan._id}
-                className="p-4 rounded-xl border border-slate-200 hover:border-emerald-300 bg-slate-50/50 hover:bg-emerald-50/30 transition flex items-center justify-between gap-4 text-xs"
+                className="p-3 rounded-sm border border-slate-200 hover:border-emerald-300 bg-slate-50/50 hover:bg-emerald-50/30 transition flex items-center justify-between gap-4 text-xs"
               >
                 <div>
-                  <h4 className="font-bold text-slate-900 text-sm">{plan.name}</h4>
-                  <p className="text-slate-600 text-[11px] mt-0.5">
-                    Target: {plan.targetWeight}kg {plan.species} • Milk Target: {plan.dailyMilkYield} L/day
+                  <h4 className="font-bold text-slate-900">{plan.name}</h4>
+                  <p className="text-slate-600 font-mono text-[11px] mt-0.5">
+                    {plan.targetWeight}kg {plan.species} • Milk: {plan.dailyMilkYield} L/d
                   </p>
-                  <p className="text-emerald-700 font-semibold text-[11px] mt-0.5">
-                    CP: {plan.calculatedNutrition?.crudeProteinPercentage}% • ME: {plan.calculatedNutrition?.metabolizableEnergyMJ} MJ • Cost: ৳{plan.totalCost}/day
+                  <p className="text-emerald-700 font-mono font-semibold text-[11px] mt-0.5">
+                    CP: {plan.calculatedNutrition?.crudeProteinPercentage}% • ME:{' '}
+                    {plan.calculatedNutrition?.metabolizableEnergyMJ} MJ • Cost: ৳{plan.totalCost}/d
                   </p>
                 </div>
 
                 <button
                   onClick={() => handleLoadPlan(plan)}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition shrink-0"
+                  className="px-3 py-1.5 rounded-sm bg-emerald-600 text-white font-semibold hover:bg-emerald-700 border border-emerald-600 transition shrink-0 cursor-pointer"
                 >
                   Load Plan
                 </button>

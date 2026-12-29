@@ -20,10 +20,10 @@ export default function Badge({ type, value }) {
         style = 'bg-rose-50 text-rose-700 border-rose-200';
         break;
       case 'under_treatment':
-        style = 'bg-amber-50 text-amber-700 border-amber-200';
+        style = 'bg-amber-50 text-amber-800 border-amber-200';
         break;
       case 'quarantined':
-        style = 'bg-red-100 text-red-800 border-red-300';
+        style = 'bg-rose-100 text-rose-800 border-rose-300';
         break;
       default:
         style = 'bg-slate-100 text-slate-700 border-slate-200';
@@ -56,19 +56,19 @@ export default function Badge({ type, value }) {
     }
   } else if (type === 'stock') {
     if (normalized === 'low') {
-      style = 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse';
+      style = 'bg-rose-50 text-rose-700 border-rose-200';
     } else {
       style = 'bg-emerald-50 text-emerald-700 border-emerald-200';
     }
   }
 
   const formatText = (text) => {
-    return text.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return String(text || '').replace(/_/g, ' ').toUpperCase();
   };
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${style}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-sm text-[10px] font-mono font-semibold border ${style}`}
     >
       {formatText(value)}
     </span>

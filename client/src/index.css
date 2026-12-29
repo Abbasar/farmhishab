@@ -1,26 +1,96 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+  *, ::before, ::after {
+    border-color: #e2e8f0;
   }
+
+  html {
+    font-size: 15px;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  @media (max-width: 639px) {
+    html { font-size: 14px; }
+  }
+
+  body {
+    @apply bg-slate-100/70 text-slate-900 antialiased font-sans selection:bg-emerald-100 selection:text-emerald-900;
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* Flat Enterprise Inputs */
+  input, select, textarea {
+    @apply border border-slate-200 rounded-sm bg-white text-slate-900 transition-colors;
+    font-size: 13.5px;
+    max-width: 100%;
+  }
+
+  input:focus, select:focus, textarea:focus {
+    @apply outline-none border-emerald-500 ring-1 ring-emerald-500/30;
+  }
+
+  table { @apply border-collapse; font-size: 13.5px; }
+  th { font-size: 12.5px; font-weight: 600; }
+  td { font-size: 13.5px; }
 }
 
-/* Custom scrollbars and styling */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* Readable typography scale for dense dashboards */
+.text-xs { font-size: 13px !important; line-height: 1.25rem !important; }
+.text-\[10px\] { font-size: 11.5px !important; line-height: 1.1rem !important; }
+.text-\[9px\] { font-size: 11px !important; line-height: 1rem !important; }
+.text-sm { font-size: 14px !important; line-height: 1.35rem !important; }
+.text-base { font-size: 15.5px !important; }
 
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
+/* Minimalist 5px Flat Scrollbars */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #f8fafc; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
+/* Micro-animations */
+@keyframes toastSlideIn {
+  from { transform: translateX(110%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
 }
+.animate-toast-in { animation: toastSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+.animate-modal-in { animation: modalFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes fadeInOverlay {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade-in { animation: fadeInOverlay 0.15s ease-out forwards; }
+
+@media print {
+  .no-print, aside, header {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .overflow-x-auto, .overflow-y-auto {
+    overflow: visible !important;
+  }
+  thead {
+    display: table-header-group;
+  }
 }
