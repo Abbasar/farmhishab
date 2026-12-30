@@ -7,6 +7,7 @@ import {
   TrendingUp,
   TrendingDown,
   Trash2,
+  Edit2,
   Calendar,
   AlertCircle,
   ReceiptText,
@@ -74,8 +75,24 @@ export default function Ledger() {
     fetchTransactions();
   };
 
-  const handleOpenAdd = () => {
-    setFormData(initialForm);
+  const [editingTxId, setEditingTxId] = useState(null);
+
+  const handleOpenAdd = (tx = null) => {
+    if (tx) {
+      setEditingTxId(tx._id);
+      setFormData({
+        type: tx.type || 'income',
+        category: tx.category || 'milk_sale',
+        amount: String(tx.amount ?? ''),
+        date: tx.date ? new Date(tx.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+        paymentMethod: tx.paymentMethod || 'cash',
+        reference: tx.reference || '',
+        notes: tx.notes || '',
+      });
+    } else {
+      setEditingTxId(null);
+      setFormData(initialForm);
+    }
     setFormError('');
     setIsAddModalOpen(true);
   };
@@ -85,11 +102,16 @@ export default function Ledger() {
     setFormError('');
     setSubmitting(true);
     try {
-      await api.post('/transactions', formData);
+      if (editingTxId) {
+        await api.put(`/transactions/${editingTxId}`, formData);
+      } else {
+        await api.post('/transactions', formData);
+      }
       setIsAddModalOpen(false);
+      setEditingTxId(null);
       fetchTransactions();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to record transaction');
+      setFormError(err.response?.data?.message || 'Failed to save transaction');
     } finally {
       setSubmitting(false);
     }
@@ -123,7 +145,7 @@ export default function Ledger() {
         </div>
 
         <button
-          onClick={handleOpenAdd}
+          onClick={() => handleOpenAdd()}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -303,13 +325,24 @@ export default function Ledger() {
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-center">
-                      <button
-                        onClick={() => handleDeleteTransaction(tx._id)}
-                        className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
-                        title="Delete Entry"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAdd(tx)}
+                          className="p-1.5 rounded-sm bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
+                          title="Edit Entry"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTransaction(tx._id)}
+                          className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                          title="Delete Entry"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -319,11 +352,14 @@ export default function Ledger() {
         </div>
       </div>
 
-      {/* Add Transaction Modal */}
+      {/* Add / Edit Transaction Modal */}
       <Modal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Record Financial Transaction"
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingTxId(null);
+        }}
+        title={editingTxId ? 'Edit Financial Transaction' : 'Record Financial Transaction'}
         eyebrow="LEDGER ENTRY"
         icon={ReceiptText}
       >

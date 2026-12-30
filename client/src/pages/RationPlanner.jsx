@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Info,
   X,
+  Edit2,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
@@ -86,6 +87,7 @@ export default function RationPlanner() {
   const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
   const [planName, setPlanName] = useState('Daily Lactating Dairy TMR');
   const [planNotes, setPlanNotes] = useState('');
+  const [editingPlanId, setEditingPlanId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState('');
 
@@ -588,8 +590,8 @@ export default function RationPlanner() {
     ]);
   };
 
-  const handleSaveRationPlan = async (e) => {
-    e.preventDefault();
+  const handleSaveRationPlan = async (e, saveAsNew = false) => {
+    if (e && e.preventDefault) e.preventDefault();
     setSaving(true);
     setSaveSuccess('');
     try {
@@ -614,14 +616,25 @@ export default function RationPlanner() {
         notes: planNotes,
       };
 
-      const res = await api.post('/rations', payload);
+      const isUpdating = Boolean(editingPlanId && !saveAsNew);
+      const res = isUpdating
+        ? await api.put(`/rations/${editingPlanId}`, payload)
+        : await api.post('/rations', payload);
+
       if (res.data.success) {
-        setSaveSuccess('Ration plan saved successfully!');
-        setSavedRations([res.data.data, ...savedRations]);
+        setSaveSuccess(isUpdating ? 'Ration plan updated!' : 'Ration plan saved successfully!');
+        if (isUpdating) {
+          setSavedRations((prev) =>
+            prev.map((p) => (p._id === editingPlanId ? res.data.data : p))
+          );
+        } else {
+          setSavedRations((prev) => [res.data.data, ...prev]);
+          setEditingPlanId(res.data.data._id);
+        }
         setTimeout(() => {
           setIsSaveModalOpen(false);
           setSaveSuccess('');
-        }, 1200);
+        }, 1000);
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to save ration plan');
@@ -630,8 +643,23 @@ export default function RationPlanner() {
     }
   };
 
+  const handleDeletePlan = async (planId, name) => {
+    if (!window.confirm(`Are you sure you want to delete saved plan "${name}"?`)) return;
+    try {
+      const res = await api.delete(`/rations/${planId}`);
+      if (res.data.success) {
+        setSavedRations((prev) => prev.filter((p) => p._id !== planId));
+        if (editingPlanId === planId) setEditingPlanId(null);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete ration plan');
+    }
+  };
+
   const handleLoadPlan = (plan) => {
+    setEditingPlanId(plan._id);
     setPlanName(plan.name);
+    setPlanNotes(plan.notes || '');
     setAnimalGroup(plan.animalGroup || 'Custom Group');
     setSpecies(plan.species || 'cow');
     setTargetWeight(plan.targetWeight || 450);
@@ -1610,7 +1638,7 @@ export default function RationPlanner() {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={() => setIsSaveModalOpen(false)}
@@ -1618,12 +1646,22 @@ export default function RationPlanner() {
             >
               Cancel
             </button>
+            {editingPlanId && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={(e) => handleSaveRationPlan(e, true)}
+                className="px-3.5 py-1.5 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 rounded-sm font-semibold transition cursor-pointer"
+              >
+                Save as New
+              </button>
+            )}
             <button
               type="submit"
               disabled={saving}
               className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
             >
-              {saving ? 'Saving...' : 'Confirm & Save'}
+              {saving ? 'Saving...' : editingPlanId ? 'Update Plan' : 'Confirm & Save'}
             </button>
           </div>
         </form>
@@ -1656,16 +1694,29 @@ export default function RationPlanner() {
                   </p>
                   <p className="text-emerald-700 font-mono font-semibold text-[11px] mt-0.5">
                     CP: {plan.calculatedNutrition?.crudeProteinPercentage}% • ME:{' '}
-                    {plan.calculatedNutrition?.metabolizableEnergyMJ} MJ • Cost: ৳{plan.totalCost}/d
+                    {Math.round((Number(plan.calculatedNutrition?.metabolizableEnergyMJ) || 0) * 239.006).toLocaleString()} kcal • Cost: ৳{plan.totalCost}/d
                   </p>
                 </div>
 
-                <button
-                  onClick={() => handleLoadPlan(plan)}
-                  className="px-3 py-1.5 rounded-sm bg-emerald-600 text-white font-semibold hover:bg-emerald-700 border border-emerald-600 transition shrink-0 cursor-pointer"
-                >
-                  Load Plan
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleLoadPlan(plan)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-emerald-600 text-white font-semibold hover:bg-emerald-700 border border-emerald-600 transition cursor-pointer"
+                    title="Load & Edit Plan"
+                  >
+                    <Edit2 className="w-3 h-3" />
+                    <span>Load / Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePlan(plan._id, plan.name)}
+                    className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition cursor-pointer"
+                    title="Delete Saved Plan"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))
           )}

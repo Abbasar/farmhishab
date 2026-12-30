@@ -475,3 +475,261 @@ exports.addEggRecord = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Update vaccination record
+// @route   PUT /api/animals/:id/vaccinations/:recordId
+// @access  Private
+exports.updateVaccination = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Animal / Batch not found' });
+    }
+
+    const { vaccineName, dateAdministered, nextDueDate, administeredBy, batchNumber, notes } =
+      req.body;
+
+    const [result] = await pool.query(
+      `UPDATE vaccinations
+       SET vaccineName = ?, dateAdministered = ?, nextDueDate = ?, administeredBy = ?, batchNumber = ?, notes = ?
+       WHERE id = ? AND animalId = ?`,
+      [
+        vaccineName,
+        dateAdministered ? new Date(dateAdministered) : new Date(),
+        nextDueDate ? new Date(nextDueDate) : null,
+        administeredBy || 'Veterinarian',
+        batchNumber || '',
+        notes || '',
+        req.params.recordId,
+        req.params.id,
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Vaccination record not found' });
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete vaccination record
+// @route   DELETE /api/animals/:id/vaccinations/:recordId
+// @access  Private
+exports.deleteVaccination = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Animal / Batch not found' });
+    }
+
+    const [result] = await pool.query(
+      'DELETE FROM vaccinations WHERE id = ? AND animalId = ?',
+      [req.params.recordId, req.params.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Vaccination record not found' });
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update daily milk record
+// @route   PUT /api/animals/:id/milk/:recordId
+// @access  Private
+exports.updateMilkRecord = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Animal not found' });
+    }
+
+    const { date, morningYield, eveningYield, fatPercentage, notes } = req.body;
+    const morning = Number(morningYield) || 0;
+    const evening = Number(eveningYield) || 0;
+    const totalYield = Number((morning + evening).toFixed(2));
+
+    const [result] = await pool.query(
+      `UPDATE milk_records
+       SET date = ?, morningYield = ?, eveningYield = ?, totalYield = ?, fatPercentage = ?, notes = ?
+       WHERE id = ? AND animalId = ?`,
+      [
+        date ? new Date(date) : new Date(),
+        morning,
+        evening,
+        totalYield,
+        Number(fatPercentage) || 4.0,
+        notes || '',
+        req.params.recordId,
+        req.params.id,
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Milk record not found' });
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete daily milk record
+// @route   DELETE /api/animals/:id/milk/:recordId
+// @access  Private
+exports.deleteMilkRecord = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Animal not found' });
+    }
+
+    const [result] = await pool.query(
+      'DELETE FROM milk_records WHERE id = ? AND animalId = ?',
+      [req.params.recordId, req.params.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Milk record not found' });
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update daily poultry egg & mortality record
+// @route   PUT /api/animals/:id/eggs/:recordId
+// @access  Private
+exports.updateEggRecord = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Poultry batch not found' });
+    }
+
+    const [existingRec] = await pool.query(
+      'SELECT * FROM egg_records WHERE id = ? AND animalId = ?',
+      [req.params.recordId, req.params.id]
+    );
+    if (!existingRec.length) {
+      return res.status(404).json({ success: false, message: 'Flock record not found' });
+    }
+
+    const oldMort = Number(existingRec[0].mortalityToday) || 0;
+    const { date, eggsCollected, damagedEggs, mortalityToday, feedConsumedKg, notes } = req.body;
+    const eggs = Math.max(0, Number(eggsCollected) || 0);
+    const damaged = Math.max(0, Number(damagedEggs) || 0);
+    const newMort = Math.max(0, Number(mortalityToday) || 0);
+    const feedKg = Math.max(0, Number(feedConsumedKg) || 0);
+
+    await pool.query(
+      `UPDATE egg_records
+       SET date = ?, eggsCollected = ?, damagedEggs = ?, mortalityToday = ?, feedConsumedKg = ?, notes = ?
+       WHERE id = ? AND animalId = ?`,
+      [
+        date ? new Date(date) : new Date(),
+        eggs,
+        damaged,
+        newMort,
+        feedKg,
+        notes || '',
+        req.params.recordId,
+        req.params.id,
+      ]
+    );
+
+    const mortDiff = newMort - oldMort;
+    if (mortDiff !== 0) {
+      await pool.query(
+        'UPDATE animals SET mortalityCount = GREATEST(0, mortalityCount + ?) WHERE id = ?',
+        [mortDiff, req.params.id]
+      );
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete daily poultry egg & mortality record
+// @route   DELETE /api/animals/:id/eggs/:recordId
+// @access  Private
+exports.deleteEggRecord = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: 'Poultry batch not found' });
+    }
+
+    const [existingRec] = await pool.query(
+      'SELECT * FROM egg_records WHERE id = ? AND animalId = ?',
+      [req.params.recordId, req.params.id]
+    );
+    if (!existingRec.length) {
+      return res.status(404).json({ success: false, message: 'Flock record not found' });
+    }
+
+    const oldMort = Number(existingRec[0].mortalityToday) || 0;
+    await pool.query('DELETE FROM egg_records WHERE id = ? AND animalId = ?', [
+      req.params.recordId,
+      req.params.id,
+    ]);
+
+    if (oldMort > 0) {
+      await pool.query(
+        'UPDATE animals SET mortalityCount = GREATEST(0, mortalityCount - ?) WHERE id = ?',
+        [oldMort, req.params.id]
+      );
+    }
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+    res.status(200).json({ success: true, data: enriched });
+  } catch (error) {
+    next(error);
+  }
+};
