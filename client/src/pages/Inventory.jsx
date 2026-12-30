@@ -141,7 +141,7 @@ export default function Inventory() {
     setBdSearchQuery('');
     if (item) {
       setSelectedItem(item);
-      const meMJ = Number(item.nutritionalValues?.metabolizableEnergy) || 0;
+      const rawME = item.nutritionalValues?.metabolizableEnergy;
       setFormData({
         name: item.name,
         category: item.category,
@@ -152,7 +152,10 @@ export default function Inventory() {
         nutritionalValues: {
           dryMatter: item.nutritionalValues?.dryMatter ?? '90',
           crudeProtein: item.nutritionalValues?.crudeProtein ?? '12',
-          metabolizableEnergy: meMJ ? String(Math.round(meMJ * 239.006)) : '2600',
+          metabolizableEnergy:
+            rawME !== undefined && rawME !== null && rawME !== ''
+              ? String(Math.round(Number(rawME) * 239.006))
+              : '2600',
           crudeFiber: item.nutritionalValues?.crudeFiber ?? '6',
           calcium: item.nutritionalValues?.calcium ?? '0.2',
           phosphorus: item.nutritionalValues?.phosphorus ?? '0.3',
@@ -477,7 +480,24 @@ export default function Inventory() {
               <label className="block font-semibold text-slate-700 mb-1">Category *</label>
               <select
                 value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                onChange={(e) => {
+                  const newCat = e.target.value;
+                  if (!selectedItem && !bdSyncStatus && newCat === 'Mineral & Vitamin') {
+                    setFormData({
+                      ...formData,
+                      category: newCat,
+                      nutritionalValues: {
+                        ...formData.nutritionalValues,
+                        dryMatter: '98',
+                        crudeProtein: '0',
+                        metabolizableEnergy: '0',
+                        crudeFiber: '0',
+                      },
+                    });
+                  } else {
+                    setFormData({ ...formData, category: newCat });
+                  }
+                }}
                 className="w-full px-3 py-1.5"
               >
                 <option value="Green Forage">Green Forage</option>
