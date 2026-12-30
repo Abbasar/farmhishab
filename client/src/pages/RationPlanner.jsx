@@ -72,6 +72,7 @@ export default function RationPlanner() {
   const [reqMEUnit, setReqMEUnit] = useState('kcal/day'); // 'kcal/day' | 'kcal/kg' | 'MJ/day' | 'MJ/kg'
   const [reqMineral, setReqMineral] = useState('2.5');
   const [reqSalt, setReqSalt] = useState('0.35');
+  const [dailyFedKg, setDailyFedKg] = useState('10');
 
   const [selectedIngredients, setSelectedIngredients] = useState([]);
 
@@ -230,9 +231,9 @@ export default function RationPlanner() {
                 category: item.category,
                 quantityKg: qty,
                 costPerKg: item.costPerKg,
-                dryMatter: item.nutritionalValues?.dryMatter || 90,
-                crudeProtein: item.nutritionalValues?.crudeProtein || 12,
-                metabolizableEnergy: item.nutritionalValues?.metabolizableEnergy || 11,
+                dryMatter: item.nutritionalValues?.dryMatter ?? 90,
+                crudeProtein: item.nutritionalValues?.crudeProtein ?? 0,
+                metabolizableEnergy: item.nutritionalValues?.metabolizableEnergy ?? 0,
               };
             });
             setSelectedIngredients(defaults);
@@ -261,6 +262,7 @@ export default function RationPlanner() {
     setReqMEUnit(defs.meUnit);
     if (defs.mineral !== undefined) setReqMineral(String(defs.mineral));
     if (defs.salt !== undefined) setReqSalt(String(defs.salt));
+    setDailyFedKg(sp === 'poultry' ? '0.12' : String(Number((defs.dmi * 1.15).toFixed(1))));
   };
 
   const handleAnimalSelect = (id) => {
@@ -381,38 +383,50 @@ export default function RationPlanner() {
     });
 
     const basisWeight = isPoultry ? freshKg : totalDM;
-    const totalCPGrams = Math.round(totalCPKg * 1000);
     const crudeProteinPercentage =
       basisWeight > 0 ? Number(((totalCPKg / basisWeight) * 100).toFixed(2)) : 0;
     const energyDensityME =
       basisWeight > 0 ? Number((totalEnergyMJ / basisWeight).toFixed(2)) : 0;
     const energyDensityKcal = Math.round(energyDensityME * 239.006);
-    const totalEnergyKcal = Math.round(totalEnergyMJ * 239.006);
     const mineralPercentage =
       freshKg > 0 ? Number(((mineralKg / freshKg) * 100).toFixed(2)) : 0;
     const saltPercentage =
       freshKg > 0 ? Number(((saltKg / freshKg) * 100).toFixed(2)) : 0;
     const costPerKgFeed = freshKg > 0 ? Number((totalCost / freshKg).toFixed(2)) : 0;
+
+    // Farmer's daily fed quantity from this 100 kg batch
+    const fedKg = Math.max(0, Number(dailyFedKg) || 0);
+    const fedScale = freshKg > 0 ? fedKg / freshKg : 0;
+
+    const fedDM = Number((totalDM * fedScale).toFixed(2));
+    const fedCPGrams = Math.round(totalCPKg * fedScale * 1000);
+    const fedEnergyMJ = Number((totalEnergyMJ * fedScale).toFixed(1));
+    const fedEnergyKcal = Math.round(totalEnergyMJ * fedScale * 239.006);
+    const fedCost = Number((totalCost * fedScale).toFixed(2));
     const costPerLiter =
-      dailyMilkYield > 0 ? Number((totalCost / dailyMilkYield).toFixed(2)) : 0;
+      dailyMilkYield > 0 ? Number((fedCost / dailyMilkYield).toFixed(2)) : 0;
 
     return {
       breakdown,
       freshKg: Number(freshKg.toFixed(2)),
-      totalDM: Number(totalDM.toFixed(2)),
-      totalCPGrams,
+      fedKg: Number(fedKg.toFixed(2)),
+      batchDM: Number(totalDM.toFixed(2)),
+      batchEnergyKcal: Math.round(totalEnergyMJ * 239.006),
+      batchCost: Number(totalCost.toFixed(2)),
+      totalDM: fedDM,
+      totalCPGrams: fedCPGrams,
       crudeProteinPercentage,
-      totalEnergyMJ: Number(totalEnergyMJ.toFixed(1)),
-      totalEnergyKcal,
+      totalEnergyMJ: fedEnergyMJ,
+      totalEnergyKcal: fedEnergyKcal,
       energyDensityME,
       energyDensityKcal,
       mineralPercentage,
       saltPercentage,
       costPerKgFeed,
-      totalCost: Number(totalCost.toFixed(2)),
+      totalCost: fedCost,
       costPerLiter,
     };
-  }, [selectedIngredients, dailyMilkYield, isPoultry]);
+  }, [selectedIngredients, dailyMilkYield, isPoultry, dailyFedKg]);
 
   const dmiRatio = requirements.dmi > 0 ? (formulatedTotals.totalDM / requirements.dmi) * 100 : 100;
   const cpRatio =
@@ -464,6 +478,18 @@ export default function RationPlanner() {
 
   const handleRemoveIngredient = (index) => {
     setSelectedIngredients(selectedIngredients.filter((_, i) => i !== index));
+  };
+
+  const handleNormalizeTo100Kg = () => {
+    const total = selectedIngredients.reduce((s, i) => s + (Number(i.quantityKg) || 0), 0);
+    if (total <= 0) return;
+    const factor = 100 / total;
+    setSelectedIngredients(
+      selectedIngredients.map((item) => ({
+        ...item,
+        quantityKg: Number(((Number(item.quantityKg) || 0) * factor).toFixed(2)),
+      }))
+    );
   };
 
   const handleAddIngredientFromInventory = (invItem) => {
@@ -888,33 +914,58 @@ export default function RationPlanner() {
           <div>
             <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2">
               <Layers className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Step 2: Feed Ingredient Allocation (Daily Fresh Intake)</span>
+              <span>Step 2: 100 kg Feed Batch Formulation</span>
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Adjust fresh kilograms. Nutritional values and costs recalculate live.
+              Formulate your mix for a 100 kg batch, then set how many kg/day you feed from it below.
             </p>
           </div>
 
-          <select
-            onChange={(e) => {
-              const item = inventoryItems.find((i) => i._id === e.target.value);
-              if (item) {
-                handleAddIngredientFromInventory(item);
-                e.target.value = '';
-              }
-            }}
-            defaultValue=""
-            className="text-xs border border-emerald-300 rounded-sm px-2.5 py-1.5 bg-emerald-50 font-semibold text-emerald-800 cursor-pointer"
-          >
-            <option value="" disabled>
-              + Add Ingredient from Inventory
-            </option>
-            {inventoryItems.map((item) => (
-              <option key={item._id} value={item._id}>
-                {item.name} ({item.category}) - ৳{item.costPerKg}/kg
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`px-2.5 py-1 rounded-sm text-[11px] font-mono font-bold border ${
+                Math.abs(formulatedTotals.freshKg - 100) <= 0.05
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : formulatedTotals.freshKg < 100
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
+              }`}
+            >
+              Batch: {formulatedTotals.freshKg} / 100 kg
+            </span>
+
+            {formulatedTotals.freshKg > 0 && Math.abs(formulatedTotals.freshKg - 100) > 0.05 && (
+              <button
+                type="button"
+                onClick={handleNormalizeTo100Kg}
+                className="px-2.5 py-1 rounded-sm bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold transition cursor-pointer"
+                title="Scale all ingredient quantities proportionally to total 100 kg"
+              >
+                Normalize to 100 kg
+              </button>
+            )}
+
+            <select
+              onChange={(e) => {
+                const item = inventoryItems.find((i) => i._id === e.target.value);
+                if (item) {
+                  handleAddIngredientFromInventory(item);
+                  e.target.value = '';
+                }
+              }}
+              defaultValue=""
+              className="text-xs border border-emerald-300 rounded-sm px-2.5 py-1.5 bg-emerald-50 font-semibold text-emerald-800 cursor-pointer"
+            >
+              <option value="" disabled>
+                + Add Ingredient from Inventory
               </option>
-            ))}
-          </select>
+              {inventoryItems.map((item) => (
+                <option key={item._id} value={item._id}>
+                  {item.name} ({item.category}) - ৳{item.costPerKg}/kg
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="overflow-x-auto border border-slate-200 rounded-sm">
@@ -923,9 +974,7 @@ export default function RationPlanner() {
               <tr>
                 <th className="py-2 px-3">Ingredient</th>
                 <th className="py-2 px-3">Category</th>
-                <th className="py-2 px-3 text-center w-32">
-                  {isPoultry ? 'Mix (kg)' : 'Fresh (kg)'}
-                </th>
+                <th className="py-2 px-3 text-center w-32">Mix (kg / 100 kg)</th>
                 <th className="py-2 px-3 text-right">Cost/kg</th>
                 <th className="py-2 px-3 text-right">
                   {isPoultry ? 'Share (%)' : 'DM (kg)'}
@@ -989,16 +1038,16 @@ export default function RationPlanner() {
               <tfoot className="bg-slate-50 font-mono font-bold border-t border-slate-200 text-slate-900">
                 <tr>
                   <td className="py-2.5 px-3 font-sans" colSpan={2}>
-                    {isPoultry ? 'Total Poultry Feed Batch:' : 'Total Daily Ration Intake:'}
+                    Batch Mix Total (Target 100 kg):
                   </td>
                   <td className="py-2.5 px-3 text-center text-emerald-800">
                     {formulatedTotals.freshKg} kg
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    {isPoultry ? `৳${formulatedTotals.costPerKgFeed}/kg` : '—'}
+                    ৳{formulatedTotals.costPerKgFeed}/kg
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    {isPoultry ? '100%' : `${formulatedTotals.totalDM} kg`}
+                    {isPoultry ? '100%' : `${formulatedTotals.batchDM} kg`}
                   </td>
                   <td className="py-2.5 px-3 text-right text-emerald-700">
                     {formulatedTotals.crudeProteinPercentage}%
@@ -1006,16 +1055,75 @@ export default function RationPlanner() {
                   <td className="py-2.5 px-3 text-right text-sky-700">
                     {isPoultry
                       ? `${formulatedTotals.energyDensityKcal} kcal/kg`
-                      : `${formulatedTotals.totalEnergyKcal.toLocaleString()} kcal`}
+                      : `${formulatedTotals.batchEnergyKcal.toLocaleString()} kcal`}
                   </td>
                   <td className="py-2.5 px-3 text-right font-black text-emerald-700">
-                    ৳{formulatedTotals.totalCost}
+                    ৳{formulatedTotals.batchCost}
                   </td>
                   <td className="py-2.5 px-3" />
                 </tr>
               </tfoot>
             )}
           </table>
+        </div>
+
+        {/* Daily Feeding Amount from this 100 kg Batch */}
+        <div className="p-3.5 rounded-sm bg-emerald-50/70 border border-emerald-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <label className="block text-[10px] font-mono font-bold uppercase text-emerald-900 mb-1">
+                {isPoultry
+                  ? 'Daily Feed Intake from Batch (kg/day)'
+                  : 'Daily Fed to Animal from Batch (kg/day)'}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={dailyFedKg}
+                  onChange={(e) => setDailyFedKg(e.target.value)}
+                  className="w-28 px-2.5 py-1.5 font-mono font-extrabold text-sm text-emerald-950 bg-white border border-emerald-300 rounded-sm"
+                />
+                <span className="text-xs font-mono font-semibold text-emerald-800">kg/day</span>
+                {!isPoultry && formulatedTotals.batchDM > 0 && formulatedTotals.freshKg > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dmRatioOfBatch = formulatedTotals.batchDM / formulatedTotals.freshKg;
+                      if (dmRatioOfBatch > 0) {
+                        setDailyFedKg(String(Number((requirements.dmi / dmRatioOfBatch).toFixed(2))));
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-sm bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-semibold transition cursor-pointer"
+                    title="Auto-calculate fresh kg/day needed from this batch to match Required DMI"
+                  >
+                    Match Req. DMI
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            {!isPoultry && (
+              <span className="px-2.5 py-1 rounded-sm bg-white border border-emerald-200 text-slate-700">
+                Daily DM: <strong className="text-slate-900">{formulatedTotals.totalDM} kg</strong>
+              </span>
+            )}
+            <span className="px-2.5 py-1 rounded-sm bg-white border border-emerald-200 text-slate-700">
+              Daily CP: <strong className="text-emerald-700">{formulatedTotals.totalCPGrams} g</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-sm bg-white border border-emerald-200 text-slate-700">
+              Daily ME:{' '}
+              <strong className="text-sky-700">
+                {formulatedTotals.totalEnergyKcal.toLocaleString()} kcal
+              </strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-sm bg-emerald-700 text-white font-bold">
+              Daily Cost: ৳{formulatedTotals.totalCost}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1161,15 +1269,19 @@ export default function RationPlanner() {
                 <>
                   <div>
                     <span className="text-xl font-mono font-black">
-                      ৳{formulatedTotals.costPerKgFeed}
+                      ৳{formulatedTotals.totalCost}
                     </span>
-                    <span className="text-xs text-slate-400 ml-1.5">feed cost / kg</span>
+                    <span className="text-xs text-slate-400 ml-1.5">
+                      for {formulatedTotals.fedKg} kg/day fed
+                    </span>
                   </div>
                   <div className="border-l border-slate-700 pl-4">
                     <span className="text-xl font-mono font-black text-emerald-400">
-                      ৳{Math.round(formulatedTotals.costPerKgFeed * 50).toLocaleString()}
+                      ৳{formulatedTotals.costPerKgFeed}/kg
                     </span>
-                    <span className="text-xs text-slate-400 ml-1.5">per 50 kg bag</span>
+                    <span className="text-xs text-slate-400 ml-1.5">
+                      (৳{Math.round(formulatedTotals.costPerKgFeed * 50).toLocaleString()} / 50 kg bag)
+                    </span>
                   </div>
                 </>
               ) : (
@@ -1178,7 +1290,15 @@ export default function RationPlanner() {
                     <span className="text-xl font-mono font-black">
                       ৳{formulatedTotals.totalCost}
                     </span>
-                    <span className="text-xs text-slate-400 ml-1.5">daily feed cost / animal</span>
+                    <span className="text-xs text-slate-400 ml-1.5">
+                      daily cost ({formulatedTotals.fedKg} kg/day fed)
+                    </span>
+                  </div>
+                  <div className="border-l border-slate-700 pl-4">
+                    <span className="text-xl font-mono font-black text-sky-400">
+                      ৳{formulatedTotals.costPerKgFeed}/kg
+                    </span>
+                    <span className="text-xs text-slate-400 ml-1.5">batch rate</span>
                   </div>
                   {dailyMilkYield > 0 && (
                     <div className="border-l border-slate-700 pl-4">
