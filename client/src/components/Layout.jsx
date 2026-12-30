@@ -90,17 +90,12 @@ export default function Layout() {
       ],
     },
     {
-      label: 'Store & Business',
+      label: 'Store',
       items: [
         {
           name: 'Package Store (Home)',
           path: '/home',
           icon: Store,
-        },
-        {
-          name: 'Admin Business Panel',
-          path: '/admin',
-          icon: ShieldCheck,
         },
       ],
     },

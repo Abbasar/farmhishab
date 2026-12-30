@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FarmProvider } from './context/FarmContext';
 import Layout from './components/Layout';
+import AdminLayout from './components/AdminLayout';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -16,7 +17,7 @@ import FarmsPackages from './pages/FarmsPackages';
 import AdminPanel from './pages/AdminPanel';
 
 function RootEntry() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -24,11 +25,12 @@ function RootEntry() {
       </div>
     );
   }
-  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <Home />;
+  if (!isAuthenticated) return <Home />;
+  return <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace />;
 }
 
-function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+function FarmerRoute({ children }) {
+  const { isAuthenticated, user, loading } = useAuth();
 
   if (loading) {
     return (
@@ -42,11 +44,37 @@ function ProtectedRoute({ children }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (user?.role === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
+
+  return children;
+}
+
+function AdminRoute({ children }) {
+  const { isAuthenticated, user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="w-10 h-10 border-3 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user?.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   return children;
 }
 
 function PublicRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
 
   if (loading) {
     return (
@@ -57,7 +85,7 @@ function PublicRoute({ children }) {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace />;
   }
 
   return children;
@@ -91,12 +119,23 @@ export default function App() {
               }
             />
 
-            {/* Protected farm application routes */}
+            {/* Completely Separate Admin Business Portal */}
             <Route
               element={
-                <ProtectedRoute>
+                <AdminRoute>
+                  <AdminLayout />
+                </AdminRoute>
+              }
+            >
+              <Route path="/admin" element={<AdminPanel />} />
+            </Route>
+
+            {/* Protected Farmer Workspace Routes */}
+            <Route
+              element={
+                <FarmerRoute>
                   <Layout />
-                </ProtectedRoute>
+                </FarmerRoute>
               }
             >
               <Route path="/dashboard" element={<Dashboard />} />
@@ -107,7 +146,6 @@ export default function App() {
               <Route path="/ledger" element={<Ledger />} />
               <Route path="/cashbox" element={<Cashbox />} />
               <Route path="/farms" element={<FarmsPackages />} />
-              <Route path="/admin" element={<AdminPanel />} />
             </Route>
 
             {/* Catch all fallback */}

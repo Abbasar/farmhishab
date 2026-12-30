@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
+const bcrypt = require('bcryptjs');
 
 let pool = null;
 let schemaInitialized = false;
@@ -75,6 +76,25 @@ async function initSchema() {
     await p.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role ENUM('farmer', 'admin') DEFAULT 'farmer'`);
   } catch (e) {
     if (e.code !== 'ER_DUP_FIELDNAME') console.warn('Migration note:', e.message);
+  }
+
+  // Ensure admin@gmail.com exists with role='admin' and all other accounts (e.g. Mohammad Rahman) are 'farmer'
+  try {
+    const [adminRows] = await p.query("SELECT id FROM users WHERE email = 'admin@gmail.com'");
+    if (adminRows.length === 0) {
+      const salt = await bcrypt.genSalt(10);
+      const hashed = await bcrypt.hash('123456', salt);
+      await p.query(
+        `INSERT INTO users (name, farmName, email, password, phone, address, role)
+         VALUES ('Platform Admin', 'FarmHishab HQ', 'admin@gmail.com', ?, '', '', 'admin')`,
+        [hashed]
+      );
+    } else {
+      await p.query("UPDATE users SET role = 'admin' WHERE email = 'admin@gmail.com'");
+    }
+    await p.query("UPDATE users SET role = 'farmer' WHERE email != 'admin@gmail.com' AND role = 'admin'");
+  } catch (e) {
+    console.warn('Admin seed note:', e.message);
   }
 
   await p.query(`

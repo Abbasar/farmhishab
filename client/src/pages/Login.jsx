@@ -17,8 +17,8 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
-      navigate('/');
+      const data = await login(email, password);
+      navigate(data?.user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password. Please try again.');
     } finally {
@@ -30,8 +30,8 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await demoLogin();
-      navigate('/');
+      const data = await demoLogin();
+      navigate(data?.user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       const target = `${err.config?.baseURL || ''}${err.config?.url || ''}`;
       setError(

@@ -33,12 +33,7 @@ exports.register = async (req, res, next) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const [countRows] = await pool.query('SELECT COUNT(*) AS cnt FROM users');
-    const isFirstOrOwner =
-      Number(countRows[0]?.cnt || 0) === 0 ||
-      cleanEmail === 'abshihab333@gmail.com' ||
-      cleanEmail === 'admin@farmhishab.com';
-    const userRole = isFirstOrOwner ? 'admin' : 'farmer';
+    const userRole = cleanEmail === 'admin@gmail.com' ? 'admin' : 'farmer';
 
     const [result] = await pool.query(
       'INSERT INTO users (name, farmName, email, password, phone, address, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
