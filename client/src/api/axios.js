@@ -1,10 +1,29 @@
 import axios from 'axios';
 
+const resolveBaseUrl = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL;
+  }
+
+  if (typeof window !== 'undefined') {
+    const { hostname, pathname } = window.location;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return '/api';
+    }
+    if (pathname.startsWith('/farmhishab')) {
+      return '/farmhishab/api';
+    }
+  }
+
+  // Default production API (Vercel frontend -> cPanel MySQL backend)
+  return 'https://hafblbd.com/farmhishab/api';
+};
+
 const basePath = import.meta.env.BASE_URL || '/';
 const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || `${normalizedBase}api`,
+  baseURL: resolveBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
   },
