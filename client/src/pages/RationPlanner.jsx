@@ -338,22 +338,12 @@ export default function RationPlanner() {
       const qty = Number(item.quantityKg) || 0;
       const costPerKg = Number(item.costPerKg) || 0;
       const dmPct = Number(item.dryMatter ?? 90);
-      const cpPct = Number(item.crudeProtein ?? 0);
-      const meVal = Number(item.metabolizableEnergy ?? 0);
-
-      // For poultry: As-Fed basis (no DM calculation); For cattle/ruminants: Dry Matter basis
-      const itemDM = isPoultry ? qty : qty * (dmPct / 100);
-      const itemCP = itemDM * (cpPct / 100);
-      const itemME = itemDM * meVal;
-      const itemKcal = Math.round(itemME * 239.006);
-      const itemCost = qty * costPerKg;
-      const sharePct = freshKg > 0 ? Number(((qty / freshKg) * 100).toFixed(1)) : 0;
 
       const lowerName = (item.name || '').toLowerCase();
       const lowerCat = (item.category || '').toLowerCase();
-      if (lowerName.includes('salt') || lowerName.includes('nacl') || lowerName.includes('lobon')) {
-        saltKg += qty;
-      } else if (
+      const isSalt =
+        lowerName.includes('salt') || lowerName.includes('nacl') || lowerName.includes('lobon');
+      const isMineral =
         lowerCat.includes('mineral') ||
         lowerName.includes('mineral') ||
         lowerName.includes('calcium') ||
@@ -361,8 +351,24 @@ export default function RationPlanner() {
         lowerName.includes('limestone') ||
         lowerName.includes('oyster') ||
         lowerName.includes('premix') ||
-        lowerName.includes('shell')
-      ) {
+        lowerName.includes('shell') ||
+        lowerName.includes('chuna');
+      const isSaltOrMineral = isSalt || isMineral;
+
+      const cpPct = isSaltOrMineral ? 0 : Number(item.crudeProtein ?? 0);
+      const meVal = isSaltOrMineral ? 0 : Number(item.metabolizableEnergy ?? 0);
+
+      // For poultry: As-Fed basis (no DM calculation); For cattle/ruminants: Dry Matter basis
+      const itemDM = isPoultry ? qty : qty * (dmPct / 100);
+      const itemCP = isSaltOrMineral ? 0 : itemDM * (cpPct / 100);
+      const itemME = isSaltOrMineral ? 0 : itemDM * meVal;
+      const itemKcal = isSaltOrMineral ? 0 : Math.round(itemME * 239.006);
+      const itemCost = qty * costPerKg;
+      const sharePct = freshKg > 0 ? Number(((qty / freshKg) * 100).toFixed(1)) : 0;
+
+      if (isSalt) {
+        saltKg += qty;
+      } else if (isMineral) {
         mineralKg += qty;
       }
 
@@ -373,6 +379,7 @@ export default function RationPlanner() {
 
       return {
         ...item,
+        isSaltOrMineral,
         sharePct,
         itemDM: Number(itemDM.toFixed(2)),
         itemCPKg: Number(itemCP.toFixed(3)),
@@ -1014,10 +1021,18 @@ export default function RationPlanner() {
                       {isPoultry ? `${item.sharePct}%` : item.itemDM}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700">
-                      {item.itemCPKg}
+                      {item.isSaltOrMineral ? (
+                        <span className="text-slate-400">0</span>
+                      ) : (
+                        item.itemCPKg
+                      )}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-sky-700">
-                      {item.itemKcal.toLocaleString()}
+                      {item.isSaltOrMineral ? (
+                        <span className="text-slate-400">0</span>
+                      ) : (
+                        item.itemKcal.toLocaleString()
+                      )}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900">
                       ৳{item.itemCost}

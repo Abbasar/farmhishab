@@ -134,6 +134,23 @@ export default function Inventory() {
     fetchInventory();
   };
 
+  const isZeroNutrientMineral = (item) => {
+    const n = (item?.name || '').toLowerCase();
+    const c = (item?.category || '').toLowerCase();
+    return (
+      c.includes('mineral') ||
+      n.includes('salt') ||
+      n.includes('nacl') ||
+      n.includes('lobon') ||
+      n.includes('dcp') ||
+      n.includes('limestone') ||
+      n.includes('oyster') ||
+      n.includes('shell') ||
+      n.includes('chuna') ||
+      n.includes('premix')
+    );
+  };
+
   const handleOpenAdd = (item = null) => {
     setNutrientUnits(defaultNutrientUnits);
     setBdSyncStatus(null);
@@ -141,6 +158,7 @@ export default function Inventory() {
     setBdSearchQuery('');
     if (item) {
       setSelectedItem(item);
+      const isMineral = isZeroNutrientMineral(item);
       const rawME = item.nutritionalValues?.metabolizableEnergy;
       setFormData({
         name: item.name,
@@ -151,12 +169,13 @@ export default function Inventory() {
         minThreshold: item.minThreshold,
         nutritionalValues: {
           dryMatter: item.nutritionalValues?.dryMatter ?? '90',
-          crudeProtein: item.nutritionalValues?.crudeProtein ?? '12',
-          metabolizableEnergy:
-            rawME !== undefined && rawME !== null && rawME !== ''
-              ? String(Math.round(Number(rawME) * 239.006))
-              : '2600',
-          crudeFiber: item.nutritionalValues?.crudeFiber ?? '6',
+          crudeProtein: isMineral ? '0' : item.nutritionalValues?.crudeProtein ?? '12',
+          metabolizableEnergy: isMineral
+            ? '0'
+            : rawME !== undefined && rawME !== null && rawME !== ''
+            ? String(Math.round(Number(rawME) * 239.006))
+            : '2600',
+          crudeFiber: isMineral ? '0' : item.nutritionalValues?.crudeFiber ?? '6',
           calcium: item.nutritionalValues?.calcium ?? '0.2',
           phosphorus: item.nutritionalValues?.phosphorus ?? '0.3',
         },
@@ -183,13 +202,16 @@ export default function Inventory() {
     setSubmitting(true);
     try {
       const nv = formData.nutritionalValues;
+      const isMineral = isZeroNutrientMineral(formData);
       const payload = {
         ...formData,
         nutritionalValues: {
           dryMatter: convertToPercent(nv.dryMatter, nutrientUnits.dryMatter),
-          crudeProtein: convertToPercent(nv.crudeProtein, nutrientUnits.crudeProtein),
-          metabolizableEnergy: convertToMJ(nv.metabolizableEnergy, nutrientUnits.metabolizableEnergy),
-          crudeFiber: convertToPercent(nv.crudeFiber, nutrientUnits.crudeFiber),
+          crudeProtein: isMineral ? 0 : convertToPercent(nv.crudeProtein, nutrientUnits.crudeProtein),
+          metabolizableEnergy: isMineral
+            ? 0
+            : convertToMJ(nv.metabolizableEnergy, nutrientUnits.metabolizableEnergy),
+          crudeFiber: isMineral ? 0 : convertToPercent(nv.crudeFiber, nutrientUnits.crudeFiber),
           calcium: convertToPercent(nv.calcium, nutrientUnits.calcium),
           phosphorus: convertToPercent(nv.phosphorus, nutrientUnits.phosphorus),
         },
@@ -407,10 +429,20 @@ export default function Inventory() {
                         {item.nutritionalValues?.dryMatter}%
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                        {item.nutritionalValues?.crudeProtein}%
+                        {isZeroNutrientMineral(item) ? (
+                          <span className="text-slate-400">0%</span>
+                        ) : (
+                          `${item.nutritionalValues?.crudeProtein}%`
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-sky-700">
-                        {Math.round((Number(item.nutritionalValues?.metabolizableEnergy) || 0) * 239.006).toLocaleString()}
+                        {isZeroNutrientMineral(item) ? (
+                          <span className="text-slate-400">0</span>
+                        ) : (
+                          Math.round(
+                            (Number(item.nutritionalValues?.metabolizableEnergy) || 0) * 239.006
+                          ).toLocaleString()
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">
