@@ -35,7 +35,7 @@ export default function Inventory() {
     nutritionalValues: {
       dryMatter: '90',
       crudeProtein: '12',
-      metabolizableEnergy: '11',
+      metabolizableEnergy: '2600',
       crudeFiber: '6',
       calcium: '0.2',
       phosphorus: '0.3',
@@ -50,7 +50,7 @@ export default function Inventory() {
   const defaultNutrientUnits = {
     dryMatter: '%',
     crudeProtein: '%',
-    metabolizableEnergy: 'MJ/kg',
+    metabolizableEnergy: 'kcal/kg',
     crudeFiber: '%',
     calcium: '%',
     phosphorus: '%',
@@ -109,6 +109,7 @@ export default function Inventory() {
     setNutrientUnits(defaultNutrientUnits);
     if (item) {
       setSelectedItem(item);
+      const meMJ = Number(item.nutritionalValues?.metabolizableEnergy) || 0;
       setFormData({
         name: item.name,
         category: item.category,
@@ -119,7 +120,7 @@ export default function Inventory() {
         nutritionalValues: {
           dryMatter: item.nutritionalValues?.dryMatter ?? '90',
           crudeProtein: item.nutritionalValues?.crudeProtein ?? '12',
-          metabolizableEnergy: item.nutritionalValues?.metabolizableEnergy ?? '11',
+          metabolizableEnergy: meMJ ? String(Math.round(meMJ * 239.006)) : '2600',
           crudeFiber: item.nutritionalValues?.crudeFiber ?? '6',
           calcium: item.nutritionalValues?.calcium ?? '0.2',
           phosphorus: item.nutritionalValues?.phosphorus ?? '0.3',
@@ -302,7 +303,7 @@ export default function Inventory() {
                 <th className="py-2.5 px-3 text-right">Cost / kg</th>
                 <th className="py-2.5 px-3 text-right">DM %</th>
                 <th className="py-2.5 px-3 text-right">CP %</th>
-                <th className="py-2.5 px-3 text-right">ME (MJ/kg)</th>
+                <th className="py-2.5 px-3 text-right">ME (kcal/kg)</th>
                 <th className="py-2.5 px-3 text-center">Actions</th>
               </tr>
             </thead>
@@ -374,7 +375,7 @@ export default function Inventory() {
                         {item.nutritionalValues?.crudeProtein}%
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-sky-700">
-                        {item.nutritionalValues?.metabolizableEnergy}
+                        {Math.round((Number(item.nutritionalValues?.metabolizableEnergy) || 0) * 239.006).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">

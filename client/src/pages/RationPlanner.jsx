@@ -68,8 +68,8 @@ export default function RationPlanner() {
   // Editable Animal Requirement fields
   const [reqDMI, setReqDMI] = useState('14.7');
   const [reqCP, setReqCP] = useState('13.5');
-  const [reqME, setReqME] = useState('135.0');
-  const [reqMEUnit, setReqMEUnit] = useState('MJ/day'); // 'MJ/day' | 'MJ/kg' | 'kcal/kg'
+  const [reqME, setReqME] = useState('32265');
+  const [reqMEUnit, setReqMEUnit] = useState('kcal/day'); // 'kcal/day' | 'kcal/kg' | 'MJ/day' | 'MJ/kg'
   const [reqMineral, setReqMineral] = useState('2.5');
   const [reqSalt, setReqSalt] = useState('0.35');
 
@@ -120,6 +120,8 @@ export default function RationPlanner() {
     return 'lactating_mid';
   };
 
+  const toKcal = (mj) => Math.round(mj * 239.006);
+
   const computeNrcDefaults = (sp, stageId, wt, milk, fat) => {
     const weight = Number(wt) || (sp === 'poultry' ? 1.5 : 450);
     const m = Number(milk) || 0;
@@ -146,52 +148,52 @@ export default function RationPlanner() {
       if (stageId === 'kid_starter') {
         const dmi = Math.max(0.2, weight * 0.04);
         const me = 0.50 * Math.pow(weight, 0.75);
-        return { dmi: Number(dmi.toFixed(2)), cp: 17.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+        return { dmi: Number(dmi.toFixed(2)), cp: 17.5, me: toKcal(me), meUnit: 'kcal/day' };
       }
       if (stageId === 'goat_grower') {
         const dmi = weight * 0.038;
         const me = 0.52 * Math.pow(weight, 0.75);
-        return { dmi: Number(dmi.toFixed(2)), cp: 15.0, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+        return { dmi: Number(dmi.toFixed(2)), cp: 15.0, me: toKcal(me), meUnit: 'kcal/day' };
       }
       if (stageId === 'goat_dry') {
         const dmi = weight * 0.028;
         const me = 0.42 * Math.pow(weight, 0.75);
-        return { dmi: Number(dmi.toFixed(2)), cp: 11.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+        return { dmi: Number(dmi.toFixed(2)), cp: 11.5, me: toKcal(me), meUnit: 'kcal/day' };
       }
       const dmi = weight * 0.035 + 0.35 * m;
       const cpGrams = weight * 1.5 + 85 * m;
       const me = 0.45 * Math.pow(weight, 0.75) + 4.8 * m;
       const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 14;
-      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: toKcal(me), meUnit: 'kcal/day' };
     }
 
     // Cattle / Buffalo NRC stage formulas
     if (stageId === 'calf_starter') {
       const dmi = Math.max(0.8, weight * 0.03);
       const me = 0.62 * Math.pow(weight, 0.75);
-      return { dmi: Number(dmi.toFixed(2)), cp: 18.0, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: 18.0, me: toKcal(me), meUnit: 'kcal/day' };
     }
     if (stageId === 'heifer_grower') {
       const dmi = weight * 0.025;
       const me = 0.58 * Math.pow(weight, 0.75);
-      return { dmi: Number(dmi.toFixed(2)), cp: 14.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: 14.5, me: toKcal(me), meUnit: 'kcal/day' };
     }
     if (stageId === 'dry_pregnant') {
       const dmi = weight * 0.020;
       const me = 0.60 * Math.pow(weight, 0.75);
-      return { dmi: Number(dmi.toFixed(2)), cp: 12.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: 12.5, me: toKcal(me), meUnit: 'kcal/day' };
     }
     if (stageId === 'bull_fattening') {
       const dmi = weight * 0.026;
       const me = 0.65 * Math.pow(weight, 0.75);
-      return { dmi: Number(dmi.toFixed(2)), cp: 13.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: 13.5, me: toKcal(me), meUnit: 'kcal/day' };
     }
     if (stageId === 'lactating_early') {
       const dmi = weight * 0.025 + 0.35 * fcm;
       const cpGrams = weight * 1.0 + 95 * fcm;
       const me = 0.55 * Math.pow(weight, 0.75) + 5.2 * fcm;
       const cpPct = dmi > 0 ? Math.max(15.5, (cpGrams / (dmi * 1000)) * 100) : 16.5;
-      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: toKcal(me), meUnit: 'kcal/day' };
     }
 
     // Default: lactating_mid
@@ -199,7 +201,7 @@ export default function RationPlanner() {
     const cpGrams = weight * 0.9 + 88 * fcm;
     const me = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
     const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 13.5;
-    return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: toKcal(me), meUnit: 'kcal/day' };
   };
 
   useEffect(() => {
@@ -306,7 +308,9 @@ export default function RationPlanner() {
       mineralPct: minVal,
       saltPct: saltVal,
       meMJ:
-        reqMEUnit === 'MJ/day'
+        reqMEUnit === 'kcal/day'
+          ? Number((meVal * 0.004184).toFixed(1))
+          : reqMEUnit === 'MJ/day'
           ? meVal
           : reqMEUnit === 'MJ/kg'
           ? Number((meVal * dmiVal).toFixed(1))
@@ -383,6 +387,7 @@ export default function RationPlanner() {
     const energyDensityME =
       basisWeight > 0 ? Number((totalEnergyMJ / basisWeight).toFixed(2)) : 0;
     const energyDensityKcal = Math.round(energyDensityME * 239.006);
+    const totalEnergyKcal = Math.round(totalEnergyMJ * 239.006);
     const mineralPercentage =
       freshKg > 0 ? Number(((mineralKg / freshKg) * 100).toFixed(2)) : 0;
     const saltPercentage =
@@ -398,6 +403,7 @@ export default function RationPlanner() {
       totalCPGrams,
       crudeProteinPercentage,
       totalEnergyMJ: Number(totalEnergyMJ.toFixed(1)),
+      totalEnergyKcal,
       energyDensityME,
       energyDensityKcal,
       mineralPercentage,
@@ -415,11 +421,13 @@ export default function RationPlanner() {
       : 100;
   const meRatio =
     requirements.meRaw > 0
-      ? reqMEUnit === 'MJ/day'
+      ? reqMEUnit === 'kcal/day'
+        ? (formulatedTotals.totalEnergyKcal / requirements.meRaw) * 100
+        : reqMEUnit === 'kcal/kg'
+        ? (formulatedTotals.energyDensityKcal / requirements.meRaw) * 100
+        : reqMEUnit === 'MJ/day'
         ? (formulatedTotals.totalEnergyMJ / requirements.meRaw) * 100
-        : reqMEUnit === 'MJ/kg'
-        ? (formulatedTotals.energyDensityME / requirements.meRaw) * 100
-        : (formulatedTotals.energyDensityKcal / requirements.meRaw) * 100
+        : (formulatedTotals.energyDensityME / requirements.meRaw) * 100
       : 100;
   const mineralRatio =
     requirements.mineralPct > 0
@@ -859,13 +867,14 @@ export default function RationPlanner() {
                     onChange={(e) => setReqMEUnit(e.target.value)}
                     className="px-2 py-1.5 font-mono text-xs bg-white rounded-l-none shrink-0"
                   >
+                    <option value="kcal/day">kcal/day</option>
+                    <option value="kcal/kg">kcal/kg</option>
                     <option value="MJ/day">MJ/day</option>
                     <option value="MJ/kg">MJ/kg</option>
-                    <option value="kcal/kg">kcal/kg</option>
                   </select>
                 </div>
                 <span className="text-[10px] font-mono text-sky-700 block mt-1">
-                  ≈ {requirements.meMJ} MJ total daily ME
+                  ≈ {requirements.meMJ} MJ/day total daily ME
                 </span>
               </div>
             </div>
@@ -922,9 +931,7 @@ export default function RationPlanner() {
                   {isPoultry ? 'Share (%)' : 'DM (kg)'}
                 </th>
                 <th className="py-2 px-3 text-right">CP (kg)</th>
-                <th className="py-2 px-3 text-right">
-                  {isPoultry ? 'ME (kcal)' : 'ME (MJ)'}
-                </th>
+                <th className="py-2 px-3 text-right">ME (kcal)</th>
                 <th className="py-2 px-3 text-right">Cost (৳)</th>
                 <th className="py-2 px-3 text-center w-12">Del</th>
               </tr>
@@ -961,7 +968,7 @@ export default function RationPlanner() {
                       {item.itemCPKg}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-sky-700">
-                      {isPoultry ? item.itemKcal.toLocaleString() : item.itemME}
+                      {item.itemKcal.toLocaleString()}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900">
                       ৳{item.itemCost}
@@ -999,7 +1006,7 @@ export default function RationPlanner() {
                   <td className="py-2.5 px-3 text-right text-sky-700">
                     {isPoultry
                       ? `${formulatedTotals.energyDensityKcal} kcal/kg`
-                      : `${formulatedTotals.totalEnergyMJ} MJ`}
+                      : `${formulatedTotals.totalEnergyKcal.toLocaleString()} kcal`}
                   </td>
                   <td className="py-2.5 px-3 text-right font-black text-emerald-700">
                     ৳{formulatedTotals.totalCost}
@@ -1115,7 +1122,9 @@ export default function RationPlanner() {
             <div className="flex items-baseline justify-between text-xs">
               <span className="text-slate-500">Formulated:</span>
               <span className="font-mono font-extrabold text-base text-sky-700">
-                {reqMEUnit === 'MJ/day'
+                {reqMEUnit === 'kcal/day'
+                  ? `${formulatedTotals.totalEnergyKcal.toLocaleString()} kcal`
+                  : reqMEUnit === 'MJ/day'
                   ? `${formulatedTotals.totalEnergyMJ} MJ`
                   : reqMEUnit === 'MJ/kg'
                   ? `${formulatedTotals.energyDensityME} MJ/kg`
@@ -1125,7 +1134,9 @@ export default function RationPlanner() {
             <div className="flex items-baseline justify-between text-xs text-slate-500">
               <span>Required:</span>
               <span className="font-mono font-semibold">
-                {requirements.meRaw} {reqMEUnit === 'MJ/day' ? 'MJ' : reqMEUnit}
+                {reqMEUnit === 'kcal/day'
+                  ? `${Number(requirements.meRaw || 0).toLocaleString()} kcal`
+                  : `${requirements.meRaw} ${reqMEUnit === 'MJ/day' ? 'MJ' : reqMEUnit}`}
               </span>
             </div>
             <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
