@@ -77,12 +77,16 @@ async function initSchema() {
       tagId VARCHAR(80) NOT NULL,
       name VARCHAR(150) DEFAULT '',
       species ENUM('cow', 'buffalo', 'goat', 'sheep', 'poultry', 'other') DEFAULT 'cow',
+      trackingMode ENUM('individual', 'batch') DEFAULT 'individual',
+      quantity INT NOT NULL DEFAULT 1,
+      mortalityCount INT NOT NULL DEFAULT 0,
       breed VARCHAR(150) DEFAULT 'Crossbreed',
-      gender ENUM('female', 'male') DEFAULT 'female',
+      gender VARCHAR(20) DEFAULT 'female',
       ageMonths INT NOT NULL DEFAULT 0,
+      ageUnit ENUM('months', 'days', 'weeks') DEFAULT 'months',
       weight DECIMAL(10,2) NOT NULL DEFAULT 0,
       healthStatus ENUM('healthy', 'sick', 'under_treatment', 'quarantined', 'pregnant', 'lactating') DEFAULT 'healthy',
-      stage ENUM('heifer', 'milking', 'dry', 'calf', 'bull', 'growing', 'laying', 'broiler', 'other') DEFAULT 'milking',
+      stage VARCHAR(50) DEFAULT 'milking',
       notes TEXT,
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -90,6 +94,26 @@ async function initSchema() {
       FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
+
+  // Safe migrations for existing animals table
+  const alterStatements = [
+    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS trackingMode ENUM('individual', 'batch') DEFAULT 'individual'`,
+    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS quantity INT NOT NULL DEFAULT 1`,
+    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS mortalityCount INT NOT NULL DEFAULT 0`,
+    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS ageUnit ENUM('months', 'days', 'weeks') DEFAULT 'months'`,
+    `ALTER TABLE animals MODIFY COLUMN gender VARCHAR(20) DEFAULT 'female'`,
+    `ALTER TABLE animals MODIFY COLUMN stage VARCHAR(50) DEFAULT 'milking'`,
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await p.query(sql);
+    } catch (e) {
+      // Ignore if column already exists on older MySQL without IF NOT EXISTS
+      if (e.code !== 'ER_DUP_FIELDNAME') {
+        console.warn('Migration note:', e.message);
+      }
+    }
+  }
 
   await p.query(`
     CREATE TABLE IF NOT EXISTS vaccinations (
@@ -115,6 +139,21 @@ async function initSchema() {
       eveningYield DECIMAL(10,2) DEFAULT 0,
       totalYield DECIMAL(10,2) NOT NULL DEFAULT 0,
       fatPercentage DECIMAL(5,2) DEFAULT 4.0,
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (animalId) REFERENCES animals(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS egg_records (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      animalId INT NOT NULL,
+      date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      eggsCollected INT DEFAULT 0,
+      damagedEggs INT DEFAULT 0,
+      mortalityToday INT DEFAULT 0,
+      feedConsumedKg DECIMAL(10,2) DEFAULT 0,
       notes TEXT,
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (animalId) REFERENCES animals(id) ON DELETE CASCADE

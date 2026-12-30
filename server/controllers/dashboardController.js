@@ -10,7 +10,7 @@ exports.getDashboardStats = async (req, res, next) => {
 
     // 1. Animals
     const [animals] = await pool.query('SELECT * FROM animals WHERE ownerId = ?', [ownerId]);
-    const totalAnimals = animals.length;
+    let totalAnimals = 0;
 
     const speciesBreakdown = {};
     const healthStatusBreakdown = {
@@ -23,9 +23,14 @@ exports.getDashboardStats = async (req, res, next) => {
     };
 
     animals.forEach((a) => {
-      speciesBreakdown[a.species] = (speciesBreakdown[a.species] || 0) + 1;
+      const liveCount =
+        a.trackingMode === 'batch'
+          ? Math.max(0, (Number(a.quantity) || 1) - (Number(a.mortalityCount) || 0))
+          : 1;
+      totalAnimals += liveCount;
+      speciesBreakdown[a.species] = (speciesBreakdown[a.species] || 0) + liveCount;
       if (healthStatusBreakdown[a.healthStatus] !== undefined) {
-        healthStatusBreakdown[a.healthStatus]++;
+        healthStatusBreakdown[a.healthStatus] += liveCount;
       }
     });
 

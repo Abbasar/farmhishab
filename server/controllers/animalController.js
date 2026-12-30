@@ -12,6 +12,10 @@ async function attachSubRecords(pool, animals) {
     'SELECT * FROM milk_records WHERE animalId IN (?) ORDER BY date DESC',
     [ids]
   );
+  const [eggs] = await pool.query(
+    'SELECT * FROM egg_records WHERE animalId IN (?) ORDER BY date DESC',
+    [ids]
+  );
 
   const vacMap = {};
   for (const v of vacs) {
@@ -25,15 +29,25 @@ async function attachSubRecords(pool, animals) {
     milkMap[m.animalId].push({ ...m, _id: String(m.id) });
   }
 
+  const eggMap = {};
+  for (const e of eggs) {
+    if (!eggMap[e.animalId]) eggMap[e.animalId] = [];
+    eggMap[e.animalId].push({ ...e, _id: String(e.id) });
+  }
+
   return animals.map((a) => ({
     ...a,
     _id: String(a.id),
+    quantity: Number(a.quantity) || 1,
+    mortalityCount: Number(a.mortalityCount) || 0,
+    liveCount: Math.max(0, (Number(a.quantity) || 1) - (Number(a.mortalityCount) || 0)),
     vaccinationHistory: vacMap[a.id] || [],
     milkProduction: milkMap[a.id] || [],
+    eggProduction: eggMap[a.id] || [],
   }));
 }
 
-// @desc    Get all livestock animals for authenticated owner
+// @desc    Get all livestock animals / poultry batches for authenticated owner
 // @route   GET /api/animals
 // @access  Private
 exports.getAnimals = async (req, res, next) => {
@@ -77,7 +91,7 @@ exports.getAnimals = async (req, res, next) => {
   }
 };
 
-// @desc    Get single animal by ID
+// @desc    Get single animal or batch by ID
 // @route   GET /api/animals/:id
 // @access  Private
 exports.getAnimalById = async (req, res, next) => {
@@ -91,7 +105,7 @@ exports.getAnimalById = async (req, res, next) => {
     if (!rows.length) {
       return res.status(404).json({
         success: false,
-        message: 'Animal not found',
+        message: 'Animal / Batch not found',
       });
     }
 
@@ -105,7 +119,7 @@ exports.getAnimalById = async (req, res, next) => {
   }
 };
 
-// @desc    Create new animal
+// @desc    Create new animal or poultry batch
 // @route   POST /api/animals
 // @access  Private
 exports.createAnimal = async (req, res, next) => {
@@ -115,9 +129,13 @@ exports.createAnimal = async (req, res, next) => {
       tagId,
       name,
       species,
+      trackingMode,
+      quantity,
+      mortalityCount,
       breed,
       gender,
       ageMonths,
+      ageUnit,
       weight,
       healthStatus,
       stage,
@@ -133,24 +151,37 @@ exports.createAnimal = async (req, res, next) => {
     if (existing.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `An animal with Tag ID "${tagId}" already exists on your farm`,
+        message: `An entry with Tag / Batch ID "${tagId}" already exists on your farm`,
       });
     }
 
+    const normalizedSpecies = (species || 'cow').toLowerCase();
+    const isPoultry = normalizedSpecies === 'poultry';
+    const resolvedMode = trackingMode || (isPoultry ? 'batch' : 'individual');
+    const resolvedQty = resolvedMode === 'batch' ? Math.max(1, Number(quantity) || 1) : 1;
+    const resolvedMortality = resolvedMode === 'batch' ? Math.max(0, Number(mortalityCount) || 0) : 0;
+    const resolvedAgeUnit = ageUnit || (isPoultry ? 'days' : 'months');
+
     const [result] = await pool.query(
-      `INSERT INTO animals (ownerId, tagId, name, species, breed, gender, ageMonths, weight, healthStatus, stage, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO animals (
+        ownerId, tagId, name, species, trackingMode, quantity, mortalityCount,
+        breed, gender, ageMonths, ageUnit, weight, healthStatus, stage, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         cleanTag,
         name || '',
-        (species || 'cow').toLowerCase(),
-        breed || 'Crossbreed',
-        gender || 'female',
+        normalizedSpecies,
+        resolvedMode,
+        resolvedQty,
+        resolvedMortality,
+        breed || (isPoultry ? 'Broiler / Layer' : 'Crossbreed'),
+        gender || (isPoultry ? 'mixed' : 'female'),
         Number(ageMonths) || 0,
+        resolvedAgeUnit,
         Number(weight) || 0,
         healthStatus || 'healthy',
-        stage || 'milking',
+        stage || (isPoultry ? 'broiler' : 'milking'),
         notes || '',
       ]
     );
@@ -167,7 +198,7 @@ exports.createAnimal = async (req, res, next) => {
   }
 };
 
-// @desc    Update animal
+// @desc    Update animal or poultry batch
 // @route   PUT /api/animals/:id
 // @access  Private
 exports.updateAnimal = async (req, res, next) => {
@@ -181,7 +212,7 @@ exports.updateAnimal = async (req, res, next) => {
     if (!existingRows.length) {
       return res.status(404).json({
         success: false,
-        message: 'Animal not found',
+        message: 'Animal / Batch not found',
       });
     }
 
@@ -190,9 +221,13 @@ exports.updateAnimal = async (req, res, next) => {
       tagId,
       name,
       species,
+      trackingMode,
+      quantity,
+      mortalityCount,
       breed,
       gender,
       ageMonths,
+      ageUnit,
       weight,
       healthStatus,
       stage,
@@ -207,7 +242,7 @@ exports.updateAnimal = async (req, res, next) => {
       if (dup.length > 0) {
         return res.status(400).json({
           success: false,
-          message: `Tag ID "${tagId}" is already used by another animal`,
+          message: `Tag / Batch ID "${tagId}" is already used`,
         });
       }
     }
@@ -217,9 +252,13 @@ exports.updateAnimal = async (req, res, next) => {
         tagId = COALESCE(?, tagId),
         name = COALESCE(?, name),
         species = COALESCE(?, species),
+        trackingMode = COALESCE(?, trackingMode),
+        quantity = COALESCE(?, quantity),
+        mortalityCount = COALESCE(?, mortalityCount),
         breed = COALESCE(?, breed),
         gender = COALESCE(?, gender),
         ageMonths = COALESCE(?, ageMonths),
+        ageUnit = COALESCE(?, ageUnit),
         weight = COALESCE(?, weight),
         healthStatus = COALESCE(?, healthStatus),
         stage = COALESCE(?, stage),
@@ -229,9 +268,13 @@ exports.updateAnimal = async (req, res, next) => {
         tagId ? tagId.trim() : null,
         name !== undefined ? name : null,
         species ? species.toLowerCase() : null,
+        trackingMode || null,
+        quantity !== undefined ? Number(quantity) : null,
+        mortalityCount !== undefined ? Number(mortalityCount) : null,
         breed !== undefined ? breed : null,
         gender || null,
         ageMonths !== undefined ? Number(ageMonths) : null,
+        ageUnit || null,
         weight !== undefined ? Number(weight) : null,
         healthStatus || null,
         stage || null,
@@ -253,7 +296,7 @@ exports.updateAnimal = async (req, res, next) => {
   }
 };
 
-// @desc    Delete animal
+// @desc    Delete animal or batch
 // @route   DELETE /api/animals/:id
 // @access  Private
 exports.deleteAnimal = async (req, res, next) => {
@@ -267,20 +310,20 @@ exports.deleteAnimal = async (req, res, next) => {
     if (result.affectedRows === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Animal not found',
+        message: 'Animal / Batch not found',
       });
     }
 
     res.status(200).json({
       success: true,
-      message: 'Animal deleted successfully',
+      message: 'Record deleted successfully',
     });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Add vaccination record to animal
+// @desc    Add vaccination record
 // @route   POST /api/animals/:id/vaccinations
 // @access  Private
 exports.addVaccination = async (req, res, next) => {
@@ -294,7 +337,7 @@ exports.addVaccination = async (req, res, next) => {
     if (!rows.length) {
       return res.status(404).json({
         success: false,
-        message: 'Animal not found',
+        message: 'Animal / Batch not found',
       });
     }
 
@@ -363,6 +406,63 @@ exports.addMilkRecord = async (req, res, next) => {
         notes || '',
       ]
     );
+
+    const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
+    const [enriched] = await attachSubRecords(pool, updated);
+
+    res.status(201).json({
+      success: true,
+      data: enriched,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Add daily poultry egg & mortality record
+// @route   POST /api/animals/:id/eggs
+// @access  Private
+exports.addEggRecord = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.query(
+      'SELECT * FROM animals WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: 'Poultry batch not found',
+      });
+    }
+
+    const { date, eggsCollected, damagedEggs, mortalityToday, feedConsumedKg, notes } = req.body;
+    const eggs = Math.max(0, Number(eggsCollected) || 0);
+    const damaged = Math.max(0, Number(damagedEggs) || 0);
+    const mort = Math.max(0, Number(mortalityToday) || 0);
+    const feedKg = Math.max(0, Number(feedConsumedKg) || 0);
+
+    await pool.query(
+      `INSERT INTO egg_records (animalId, date, eggsCollected, damagedEggs, mortalityToday, feedConsumedKg, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.params.id,
+        date ? new Date(date) : new Date(),
+        eggs,
+        damaged,
+        mort,
+        feedKg,
+        notes || '',
+      ]
+    );
+
+    if (mort > 0) {
+      await pool.query(
+        'UPDATE animals SET mortalityCount = mortalityCount + ? WHERE id = ?',
+        [mort, req.params.id]
+      );
+    }
 
     const [updated] = await pool.query('SELECT * FROM animals WHERE id = ?', [req.params.id]);
     const [enriched] = await attachSubRecords(pool, updated);

@@ -8,10 +8,11 @@ const {
   deleteAnimal,
   addVaccination,
   addMilkRecord,
+  addEggRecord,
 } = require('../controllers/animalController');
 const { protect } = require('../middleware/authMiddleware');
 
-router.use(protect); // Protect all animal routes
+router.use(protect);
 
 router.route('/').get(getAnimals).post(createAnimal);
 
@@ -23,5 +24,6 @@ router
 
 router.post('/:id/vaccinations', addVaccination);
 router.post('/:id/milk', addMilkRecord);
+router.post('/:id/eggs', addEggRecord);
 
 module.exports = router;

@@ -123,7 +123,7 @@ export default function Dashboard() {
         <MetricCard
           title="Total Animals"
           value={summary.totalAnimals}
-          subtitle={`${speciesBreakdown.cow || 0} Cattle, ${speciesBreakdown.goat || 0} Goats`}
+          subtitle={`${speciesBreakdown.cow || 0} Cattle, ${speciesBreakdown.goat || 0} Goats${speciesBreakdown.poultry ? `, ${speciesBreakdown.poultry.toLocaleString()} Poultry` : ''}`}
           icon={Activity}
           colorScheme="slate"
           badge="LIVE HERD"

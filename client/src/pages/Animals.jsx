@@ -5,6 +5,7 @@ import {
   Filter,
   Syringe,
   Milk,
+  Egg,
   Edit2,
   Trash2,
   AlertCircle,
@@ -31,9 +32,13 @@ export default function Animals() {
     tagId: '',
     name: '',
     species: 'cow',
+    trackingMode: 'individual',
+    quantity: '1',
+    mortalityCount: '0',
     breed: '',
     gender: 'female',
     ageMonths: '',
+    ageUnit: 'months',
     weight: '',
     healthStatus: 'healthy',
     stage: 'milking',
@@ -56,6 +61,15 @@ export default function Animals() {
     morningYield: '',
     eveningYield: '',
     fatPercentage: '4.0',
+    notes: '',
+  });
+
+  const [eggForm, setEggForm] = useState({
+    date: new Date().toISOString().split('T')[0],
+    eggsCollected: '',
+    damagedEggs: '0',
+    mortalityToday: '0',
+    feedConsumedKg: '',
     notes: '',
   });
 
@@ -87,6 +101,20 @@ export default function Animals() {
     fetchAnimals();
   };
 
+  const handleSpeciesChange = (newSpecies) => {
+    const isPoultry = newSpecies === 'poultry';
+    setFormData((prev) => ({
+      ...prev,
+      species: newSpecies,
+      trackingMode: isPoultry ? 'batch' : 'individual',
+      quantity: isPoultry ? (prev.quantity && Number(prev.quantity) > 1 ? prev.quantity : '500') : '1',
+      mortalityCount: isPoultry ? prev.mortalityCount || '0' : '0',
+      ageUnit: isPoultry ? 'days' : 'months',
+      gender: isPoultry ? 'mixed' : 'female',
+      stage: isPoultry ? 'broiler' : 'milking',
+    }));
+  };
+
   const handleOpenAdd = (animal = null) => {
     if (animal) {
       setSelectedAnimal(animal);
@@ -94,12 +122,16 @@ export default function Animals() {
         tagId: animal.tagId,
         name: animal.name || '',
         species: animal.species,
+        trackingMode: animal.trackingMode || (animal.species === 'poultry' ? 'batch' : 'individual'),
+        quantity: String(animal.quantity || 1),
+        mortalityCount: String(animal.mortalityCount || 0),
         breed: animal.breed || '',
-        gender: animal.gender,
+        gender: animal.gender || 'female',
         ageMonths: animal.ageMonths,
+        ageUnit: animal.ageUnit || (animal.species === 'poultry' ? 'days' : 'months'),
         weight: animal.weight,
         healthStatus: animal.healthStatus,
-        stage: animal.stage || 'milking',
+        stage: animal.stage || (animal.species === 'poultry' ? 'broiler' : 'milking'),
         notes: animal.notes || '',
       });
     } else {
@@ -123,25 +155,26 @@ export default function Animals() {
       setIsAddModalOpen(false);
       fetchAnimals();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to save animal record');
+      setFormError(err.response?.data?.message || 'Failed to save record');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDeleteAnimal = async (id, tagId) => {
-    if (window.confirm(`Are you sure you want to delete animal with Tag ID "${tagId}"?`)) {
+    if (window.confirm(`Are you sure you want to delete "${tagId}"?`)) {
       try {
         await api.delete(`/animals/${id}`);
         fetchAnimals();
       } catch (err) {
-        alert(err.response?.data?.message || 'Failed to delete animal');
+        alert(err.response?.data?.message || 'Failed to delete record');
       }
     }
   };
 
   const handleOpenDetail = (animal) => {
     setSelectedAnimal(animal);
+    setDetailTab('vaccination');
     setIsDetailModalOpen(true);
   };
 
@@ -186,19 +219,42 @@ export default function Animals() {
     }
   };
 
+  const handleAddEgg = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.post(`/animals/${selectedAnimal._id}/eggs`, eggForm);
+      if (res.data.success) {
+        setSelectedAnimal(res.data.data);
+        setEggForm({
+          date: new Date().toISOString().split('T')[0],
+          eggsCollected: '',
+          damagedEggs: '0',
+          mortalityToday: '0',
+          feedConsumedKg: '',
+          notes: '',
+        });
+        fetchAnimals();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to log egg / flock record');
+    }
+  };
+
+  const isPoultryForm = formData.species === 'poultry';
+
   return (
     <div className="space-y-4">
       {/* Page Header & Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-sm border border-slate-200 shadow-xs">
         <div>
           <h1 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>Livestock Animal Registry</span>
+            <span>Livestock &amp; Poultry Registry</span>
             <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 rounded-sm bg-slate-100 border border-slate-200 text-slate-600">
-              {animals.length} HEADS
+              {animals.length} ENTRIES
             </span>
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Manage cattle, goats, vaccination schedules, and daily milk yields
+            Track individual cattle/goats or batch poultry flocks, vaccinations, milk &amp; egg yields
           </p>
         </div>
 
@@ -207,7 +263,7 @@ export default function Animals() {
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Register New Animal</span>
+          <span>Register Animal / Batch</span>
         </button>
       </div>
 
@@ -217,7 +273,7 @@ export default function Animals() {
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by Tag ID, Name, Breed..."
+            placeholder="Search by Tag / Batch ID, Name, Breed..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-sm bg-white"
@@ -238,6 +294,7 @@ export default function Animals() {
               <option value="goat">Goat</option>
               <option value="buffalo">Buffalo</option>
               <option value="sheep">Sheep</option>
+              <option value="poultry">Poultry (Batch)</option>
             </select>
           </div>
 
@@ -267,12 +324,12 @@ export default function Animals() {
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[11px] tracking-wider">
               <tr>
                 <th className="py-2.5 px-3 text-center w-12">#</th>
-                <th className="py-2.5 px-3">Tag ID &amp; Name</th>
+                <th className="py-2.5 px-3">Tag / Batch ID</th>
                 <th className="py-2.5 px-3">Species / Breed</th>
-                <th className="py-2.5 px-3">Gender &amp; Age</th>
+                <th className="py-2.5 px-3">Count &amp; Age</th>
                 <th className="py-2.5 px-3 text-right">Weight</th>
                 <th className="py-2.5 px-3 text-center">Health Status</th>
-                <th className="py-2.5 px-3 text-right">Daily Milk</th>
+                <th className="py-2.5 px-3 text-right">Daily Output</th>
                 <th className="py-2.5 px-3 text-center">Actions</th>
               </tr>
             </thead>
@@ -286,12 +343,15 @@ export default function Animals() {
               ) : animals.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                    No livestock records found. Click &quot;Register New Animal&quot; to add one.
+                    No livestock or poultry batches found. Click &quot;Register Animal / Batch&quot; to add one.
                   </td>
                 </tr>
               ) : (
                 animals.map((animal, idx) => {
+                  const isBatch = animal.trackingMode === 'batch' || animal.species === 'poultry';
+                  const liveCount = Math.max(0, (animal.quantity || 1) - (animal.mortalityCount || 0));
                   const latestMilk = animal.milkProduction?.[0];
+                  const latestEgg = animal.eggProduction?.[0];
                   return (
                     <tr
                       key={animal._id}
@@ -303,8 +363,13 @@ export default function Animals() {
                         </span>
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-mono font-bold text-slate-900">
-                          {animal.tagId}
+                        <div className="font-mono font-bold text-slate-900 flex items-center gap-1.5">
+                          <span>{animal.tagId}</span>
+                          {isBatch && (
+                            <span className="text-[9px] font-mono px-1 py-0.2 rounded-sm bg-amber-50 text-amber-800 border border-amber-200">
+                              BATCH
+                            </span>
+                          )}
                         </div>
                         {animal.name && (
                           <div className="text-slate-600 text-[11px]">{animal.name}</div>
@@ -317,15 +382,28 @@ export default function Animals() {
                         <div className="text-slate-500 text-[11px]">{animal.breed}</div>
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="capitalize font-medium text-slate-800">
-                          {animal.gender}
-                        </span>
-                        <div className="text-slate-500 font-mono text-[11px]">
-                          {animal.ageMonths} mo
-                        </div>
+                        {isBatch ? (
+                          <div>
+                            <span className="font-mono font-bold text-slate-900">
+                              {liveCount.toLocaleString()} / {(animal.quantity || 1).toLocaleString()} birds
+                            </span>
+                            <div className="text-slate-500 font-mono text-[11px]">
+                              {animal.ageMonths} {animal.ageUnit || 'days'}
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="capitalize font-medium text-slate-800">
+                              {animal.gender}
+                            </span>
+                            <div className="text-slate-500 font-mono text-[11px]">
+                              {animal.ageMonths} {animal.ageUnit || 'mo'}
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                        {animal.weight} kg
+                        {animal.weight} kg{isBatch ? '/bird' : ''}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <Badge type="health" value={animal.healthStatus} />
@@ -334,7 +412,20 @@ export default function Animals() {
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        {latestMilk ? (
+                        {isBatch ? (
+                          latestEgg ? (
+                            <div>
+                              <span className="font-mono font-bold text-amber-700">
+                                {latestEgg.eggsCollected} eggs
+                              </span>
+                              <span className="block text-[10px] font-mono text-slate-500">
+                                Feed: {latestEgg.feedConsumedKg} kg
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 font-mono text-[11px]">—</span>
+                          )
+                        ) : latestMilk ? (
                           <div>
                             <span className="font-mono font-bold text-sky-700">
                               {latestMilk.totalYield} L/d
@@ -351,21 +442,21 @@ export default function Animals() {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => handleOpenDetail(animal)}
-                            title="View Health & Milk Logs"
+                            title={isBatch ? 'View Flock, Vaccine & Egg Logs' : 'View Health & Milk Logs'}
                             className="p-1.5 rounded-sm bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleOpenAdd(animal)}
-                            title="Edit Animal"
+                            title="Edit Entry"
                             className="p-1.5 rounded-sm bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeleteAnimal(animal._id, animal.tagId)}
-                            title="Delete Animal"
+                            title="Delete Entry"
                             className="p-1.5 rounded-sm bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -381,12 +472,16 @@ export default function Animals() {
         </div>
       </div>
 
-      {/* Add / Edit Animal Modal */}
+      {/* Add / Edit Modal — Step 1: Select Species, Fields Adapt Dynamically */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title={selectedAnimal ? 'Edit Animal Details' : 'Register New Livestock'}
-        eyebrow="LIVESTOCK"
+        title={
+          selectedAnimal
+            ? `Edit ${isPoultryForm ? 'Poultry Batch' : 'Animal'}`
+            : `Register ${isPoultryForm ? 'Poultry Batch / Flock' : 'Livestock Animal'}`
+        }
+        eyebrow={isPoultryForm ? 'BATCH / FLOCK MODE' : 'INDIVIDUAL ANIMAL MODE'}
         icon={Activity}
       >
         {formError && (
@@ -397,133 +492,298 @@ export default function Animals() {
         )}
 
         <form onSubmit={handleSubmitAnimal} className="space-y-3.5 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Tag ID * (Ear Tag / Identifier)
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.tagId}
-                onChange={(e) => setFormData({ ...formData, tagId: e.target.value })}
-                placeholder="e.g. COW-106"
-                className="w-full px-3 py-1.5 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Friendly Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Sundori"
-                className="w-full px-3 py-1.5"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Species *</label>
-              <select
-                value={formData.species}
-                onChange={(e) => setFormData({ ...formData, species: e.target.value })}
-                className="w-full px-3 py-1.5"
-              >
-                <option value="cow">Cow / Cattle</option>
-                <option value="goat">Goat</option>
-                <option value="buffalo">Buffalo</option>
-                <option value="sheep">Sheep</option>
-                <option value="poultry">Poultry</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Breed</label>
-              <input
-                type="text"
-                value={formData.breed}
-                onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
-                placeholder="e.g. Holstein Friesian"
-                className="w-full px-3 py-1.5"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Gender</label>
-              <select
-                value={formData.gender}
-                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                className="w-full px-3 py-1.5"
-              >
-                <option value="female">Female</option>
-                <option value="male">Male</option>
-              </select>
+          {/* STEP 1: SPECIES SELECTOR FIRST */}
+          <div className="p-3 rounded-sm bg-slate-50 border border-slate-200">
+            <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-600 mb-2">
+              1. Select Species (Form fields adapt automatically) *
+            </label>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+              {[
+                { id: 'cow', label: 'Cow' },
+                { id: 'buffalo', label: 'Buffalo' },
+                { id: 'goat', label: 'Goat' },
+                { id: 'sheep', label: 'Sheep' },
+                { id: 'poultry', label: 'Poultry (Batch)' },
+              ].map((sp) => {
+                const active = formData.species === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => handleSpeciesChange(sp.id)}
+                    className={`py-1.5 px-2 rounded-sm font-semibold text-xs border transition cursor-pointer ${
+                      active
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Age (Months) *</label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.ageMonths}
-                onChange={(e) => setFormData({ ...formData, ageMonths: e.target.value })}
-                placeholder="36"
-                className="w-full px-3 py-1.5 font-mono"
-              />
-            </div>
+          {isPoultryForm ? (
+            /* ================= POULTRY BATCH FIELDS ================= */
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Batch / Shed ID *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.tagId}
+                    onChange={(e) => setFormData({ ...formData, tagId: e.target.value })}
+                    placeholder="e.g. FLOCK-B1"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Shed / Batch Name
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="e.g. Broiler Shed 1"
+                    className="w-full px-3 py-1.5"
+                  />
+                </div>
+              </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Weight (kg) *</label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.weight}
-                onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
-                placeholder="450"
-                className="w-full px-3 py-1.5 font-mono"
-              />
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Poultry Type *
+                  </label>
+                  <select
+                    value={formData.stage}
+                    onChange={(e) => setFormData({ ...formData, stage: e.target.value })}
+                    className="w-full px-3 py-1.5"
+                  >
+                    <option value="broiler">Broiler (Meat)</option>
+                    <option value="layer">Layer (Eggs)</option>
+                    <option value="sonali">Sonali / Desi</option>
+                    <option value="duck">Duck</option>
+                    <option value="quail">Quail</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Health Status *</label>
-              <select
-                value={formData.healthStatus}
-                onChange={(e) => setFormData({ ...formData, healthStatus: e.target.value })}
-                className="w-full px-3 py-1.5"
-              >
-                <option value="healthy">Healthy</option>
-                <option value="lactating">Lactating</option>
-                <option value="pregnant">Pregnant</option>
-                <option value="sick">Sick</option>
-                <option value="under_treatment">Under Treatment</option>
-                <option value="quarantined">Quarantined</option>
-              </select>
-            </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Strain / Breed
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.breed}
+                    onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
+                    placeholder="e.g. Cobb 500 / Lohmann"
+                    className="w-full px-3 py-1.5"
+                  />
+                </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Stage</label>
-              <select
-                value={formData.stage}
-                onChange={(e) => setFormData({ ...formData, stage: e.target.value })}
-                className="w-full px-3 py-1.5"
-              >
-                <option value="milking">Milking</option>
-                <option value="dry">Dry</option>
-                <option value="heifer">Heifer</option>
-                <option value="calf">Calf</option>
-                <option value="bull">Bull / Sire</option>
-              </select>
-            </div>
-          </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Health Status *
+                  </label>
+                  <select
+                    value={formData.healthStatus}
+                    onChange={(e) => setFormData({ ...formData, healthStatus: e.target.value })}
+                    className="w-full px-3 py-1.5"
+                  >
+                    <option value="healthy">Healthy</option>
+                    <option value="under_treatment">Under Treatment</option>
+                    <option value="quarantined">Quarantined</option>
+                    <option value="sick">Sick / Outbreak</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Total Birds (Qty) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={formData.quantity}
+                    onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                    placeholder="1000"
+                    className="w-full px-3 py-1.5 font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Mortality Count
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.mortalityCount}
+                    onChange={(e) => setFormData({ ...formData, mortalityCount: e.target.value })}
+                    placeholder="0"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Age (Days) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    value={formData.ageMonths}
+                    onChange={(e) => setFormData({ ...formData, ageMonths: e.target.value })}
+                    placeholder="21"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Avg Weight (kg/bird) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    min="0"
+                    value={formData.weight}
+                    onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
+                    placeholder="1.45"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            /* ================= INDIVIDUAL LIVESTOCK FIELDS ================= */
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Tag ID * (Ear Tag / Identifier)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.tagId}
+                    onChange={(e) => setFormData({ ...formData, tagId: e.target.value })}
+                    placeholder="e.g. COW-106"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Friendly Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="e.g. Sundori"
+                    className="w-full px-3 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Breed</label>
+                  <input
+                    type="text"
+                    value={formData.breed}
+                    onChange={(e) => setFormData({ ...formData, breed: e.target.value })}
+                    placeholder="e.g. Holstein Friesian"
+                    className="w-full px-3 py-1.5"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Gender</label>
+                  <select
+                    value={formData.gender}
+                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                    className="w-full px-3 py-1.5"
+                  >
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Age (Months) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    value={formData.ageMonths}
+                    onChange={(e) => setFormData({ ...formData, ageMonths: e.target.value })}
+                    placeholder="36"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Weight (kg) *</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    required
+                    min="0"
+                    value={formData.weight}
+                    onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
+                    placeholder="450"
+                    className="w-full px-3 py-1.5 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Health Status *</label>
+                  <select
+                    value={formData.healthStatus}
+                    onChange={(e) => setFormData({ ...formData, healthStatus: e.target.value })}
+                    className="w-full px-3 py-1.5"
+                  >
+                    <option value="healthy">Healthy</option>
+                    <option value="lactating">Lactating</option>
+                    <option value="pregnant">Pregnant</option>
+                    <option value="sick">Sick</option>
+                    <option value="under_treatment">Under Treatment</option>
+                    <option value="quarantined">Quarantined</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Stage</label>
+                  <select
+                    value={formData.stage}
+                    onChange={(e) => setFormData({ ...formData, stage: e.target.value })}
+                    className="w-full px-3 py-1.5"
+                  >
+                    <option value="milking">Milking</option>
+                    <option value="dry">Dry</option>
+                    <option value="heifer">Heifer</option>
+                    <option value="calf">Calf</option>
+                    <option value="bull">Bull / Sire</option>
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
@@ -533,7 +793,11 @@ export default function Animals() {
               rows={2}
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              placeholder="Sire info, breeding dates, special dietary needs..."
+              placeholder={
+                isPoultryForm
+                  ? 'Hatchery source, brooding temperature, feed schedule...'
+                  : 'Sire info, breeding dates, special dietary needs...'
+              }
               className="w-full px-3 py-1.5"
             />
           </div>
@@ -551,271 +815,444 @@ export default function Animals() {
               disabled={submitting}
               className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold border border-emerald-600 transition cursor-pointer"
             >
-              {submitting ? 'Saving...' : selectedAnimal ? 'Update Animal' : 'Register Animal'}
+              {submitting
+                ? 'Saving...'
+                : selectedAnimal
+                ? 'Update Record'
+                : isPoultryForm
+                ? 'Register Poultry Batch'
+                : 'Register Animal'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Animal Details / Health & Milk Logger Modal */}
+      {/* Detail Modal */}
       {selectedAnimal && (
         <Modal
           isOpen={isDetailModalOpen}
           onClose={() => setIsDetailModalOpen(false)}
           title={`${selectedAnimal.tagId} ${selectedAnimal.name ? `— ${selectedAnimal.name}` : ''}`}
-          eyebrow="ANIMAL PROFILE"
+          eyebrow={selectedAnimal.species === 'poultry' ? 'POULTRY FLOCK PROFILE' : 'ANIMAL PROFILE'}
           icon={Activity}
           maxWidth="max-w-3xl"
         >
-          <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
-            <div className="space-y-1">
-              <span className="font-bold text-sm text-slate-900">
-                {selectedAnimal.breed || selectedAnimal.species}
-              </span>
-              <div className="flex items-center gap-2">
-                <Badge type="species" value={selectedAnimal.species} />
-                <Badge type="health" value={selectedAnimal.healthStatus} />
-                <span className="text-slate-600 font-mono text-[11px] capitalize">
-                  {selectedAnimal.gender} • {selectedAnimal.ageMonths} mo
-                </span>
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="text-[10px] font-mono uppercase text-slate-500 block">Weight</span>
-              <span className="text-lg font-mono font-black text-slate-900">
-                {selectedAnimal.weight} kg
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 mt-4 bg-slate-100 p-0.5 rounded-sm border border-slate-200 w-fit text-xs">
-            <button
-              onClick={() => setDetailTab('vaccination')}
-              className={`px-3 py-1.5 rounded-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                detailTab === 'vaccination'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Syringe className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Vaccinations ({selectedAnimal.vaccinationHistory?.length || 0})</span>
-            </button>
-            <button
-              onClick={() => setDetailTab('milk')}
-              className={`px-3 py-1.5 rounded-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                detailTab === 'milk'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Milk className="w-3.5 h-3.5 text-sky-600" />
-              <span>Milk Records ({selectedAnimal.milkProduction?.length || 0})</span>
-            </button>
-          </div>
-
-          {detailTab === 'vaccination' && (
-            <div className="mt-4 space-y-4">
-              <form
-                onSubmit={handleAddVaccine}
-                className="p-3.5 rounded-sm bg-emerald-50/50 border border-emerald-200 text-xs space-y-3"
-              >
-                <div className="font-bold text-slate-900 flex items-center gap-1.5 uppercase font-mono text-[11px]">
-                  <Syringe className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Administer / Log Vaccination</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-slate-600 mb-1">Vaccine Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. FMD, Anthrax, PPR"
-                      value={vaccineForm.vaccineName}
-                      onChange={(e) =>
-                        setVaccineForm({ ...vaccineForm, vaccineName: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Administered Date</label>
-                    <input
-                      type="date"
-                      value={vaccineForm.dateAdministered}
-                      onChange={(e) =>
-                        setVaccineForm({ ...vaccineForm, dateAdministered: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Next Due Date</label>
-                    <input
-                      type="date"
-                      value={vaccineForm.nextDueDate}
-                      onChange={(e) =>
-                        setVaccineForm({ ...vaccineForm, nextDueDate: e.target.value })
-                      }
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-sm font-semibold hover:bg-emerald-700 border border-emerald-600 transition cursor-pointer"
-                  >
-                    Save Vaccine Record
-                  </button>
-                </div>
-              </form>
-
-              <div className="space-y-2">
-                <h4 className="font-mono font-bold text-slate-600 uppercase text-[11px]">
-                  Vaccination Timeline
-                </h4>
-                {selectedAnimal.vaccinationHistory?.length === 0 ? (
-                  <p className="text-slate-500 text-xs">No vaccinations registered yet.</p>
-                ) : (
-                  selectedAnimal.vaccinationHistory.map((vac, idx) => (
-                    <div
-                      key={idx}
-                      className="p-2.5 rounded-sm border border-slate-200 bg-white flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <p className="font-bold text-slate-900">{vac.vaccineName}</p>
-                        <p className="text-slate-500 font-mono text-[11px]">
-                          {new Date(vac.dateAdministered).toLocaleDateString()}
-                          {vac.administeredBy && ` • ${vac.administeredBy}`}
-                        </p>
-                      </div>
-                      <div>
-                        {vac.nextDueDate ? (
-                          <span className="font-mono font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-sm border border-amber-200 text-[10px]">
-                            DUE: {new Date(vac.nextDueDate).toLocaleDateString()}
-                          </span>
-                        ) : (
-                          <span className="font-mono text-slate-400 text-[10px]">NO BOOSTER</span>
-                        )}
-                      </div>
+          {(() => {
+            const isBatch =
+              selectedAnimal.trackingMode === 'batch' || selectedAnimal.species === 'poultry';
+            const liveCount = Math.max(
+              0,
+              (selectedAnimal.quantity || 1) - (selectedAnimal.mortalityCount || 0)
+            );
+            return (
+              <>
+                <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
+                  <div className="space-y-1">
+                    <span className="font-bold text-sm text-slate-900">
+                      {selectedAnimal.breed || selectedAnimal.species}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Badge type="species" value={selectedAnimal.species} />
+                      <Badge type="health" value={selectedAnimal.healthStatus} />
+                      <span className="text-slate-600 font-mono text-[11px] capitalize">
+                        {isBatch
+                          ? `${selectedAnimal.ageMonths} ${selectedAnimal.ageUnit || 'days'} • ${selectedAnimal.stage}`
+                          : `${selectedAnimal.gender} • ${selectedAnimal.ageMonths} ${selectedAnimal.ageUnit || 'mo'}`}
+                      </span>
                     </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-mono uppercase text-slate-500 block">
+                      {isBatch ? 'Live Birds / Avg Wt' : 'Weight'}
+                    </span>
+                    <span className="text-lg font-mono font-black text-slate-900">
+                      {isBatch
+                        ? `${liveCount.toLocaleString()} birds • ${selectedAnimal.weight} kg`
+                        : `${selectedAnimal.weight} kg`}
+                    </span>
+                  </div>
+                </div>
 
-          {detailTab === 'milk' && (
-            <div className="mt-4 space-y-4">
-              <form
-                onSubmit={handleAddMilk}
-                className="p-3.5 rounded-sm bg-sky-50/50 border border-sky-200 text-xs space-y-3"
-              >
-                <div className="font-bold text-slate-900 flex items-center gap-1.5 uppercase font-mono text-[11px]">
-                  <Milk className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Log Daily Milk Yield</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-slate-600 mb-1">Date</label>
-                    <input
-                      type="date"
-                      value={milkForm.date}
-                      onChange={(e) => setMilkForm({ ...milkForm, date: e.target.value })}
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Morning (L)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      required
-                      placeholder="8.5"
-                      value={milkForm.morningYield}
-                      onChange={(e) => setMilkForm({ ...milkForm, morningYield: e.target.value })}
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Evening (L)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      required
-                      placeholder="6.5"
-                      value={milkForm.eveningYield}
-                      onChange={(e) => setMilkForm({ ...milkForm, eveningYield: e.target.value })}
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Fat %</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={milkForm.fatPercentage}
-                      onChange={(e) => setMilkForm({ ...milkForm, fatPercentage: e.target.value })}
-                      className="w-full px-2.5 py-1.5 font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
+                <div className="flex items-center gap-1 mt-4 bg-slate-100 p-0.5 rounded-sm border border-slate-200 w-fit text-xs">
                   <button
-                    type="submit"
-                    className="px-3.5 py-1.5 bg-sky-600 text-white rounded-sm font-semibold hover:bg-sky-700 border border-sky-600 transition cursor-pointer"
+                    onClick={() => setDetailTab('vaccination')}
+                    className={`px-3 py-1.5 rounded-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                      detailTab === 'vaccination'
+                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    Log Milk Entry
+                    <Syringe className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Vaccinations ({selectedAnimal.vaccinationHistory?.length || 0})</span>
                   </button>
+                  {isBatch ? (
+                    <button
+                      onClick={() => setDetailTab('production')}
+                      className={`px-3 py-1.5 rounded-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                        detailTab === 'production'
+                          ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Egg className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Egg &amp; Mortality ({selectedAnimal.eggProduction?.length || 0})</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setDetailTab('production')}
+                      className={`px-3 py-1.5 rounded-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                        detailTab === 'production'
+                          ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Milk className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Milk Records ({selectedAnimal.milkProduction?.length || 0})</span>
+                    </button>
+                  )}
                 </div>
-              </form>
 
-              <div className="overflow-x-auto border border-slate-200 rounded-sm">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 uppercase text-[11px]">
-                    <tr>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2 text-right">Morning</th>
-                      <th className="px-3 py-2 text-right">Evening</th>
-                      <th className="px-3 py-2 text-right">Total</th>
-                      <th className="px-3 py-2 text-right">Fat %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {selectedAnimal.milkProduction?.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
-                          No milk records logged yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      selectedAnimal.milkProduction.map((rec, i) => (
-                        <tr key={i} className="hover:bg-slate-50">
-                          <td className="px-3 py-2 font-mono font-medium">
-                            {new Date(rec.date).toLocaleDateString()}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-600">
-                            {rec.morningYield} L
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-600">
-                            {rec.eveningYield} L
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono font-bold text-sky-700">
-                            {rec.totalYield} L
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-600">
-                            {rec.fatPercentage}%
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+                {detailTab === 'vaccination' && (
+                  <div className="mt-4 space-y-4">
+                    <form
+                      onSubmit={handleAddVaccine}
+                      className="p-3.5 rounded-sm bg-emerald-50/50 border border-emerald-200 text-xs space-y-3"
+                    >
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 uppercase font-mono text-[11px]">
+                        <Syringe className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Administer / Log Vaccination</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-slate-600 mb-1">Vaccine Name *</label>
+                          <input
+                            type="text"
+                            required
+                            placeholder={isBatch ? 'e.g. Ranikhet, Gumboro' : 'e.g. FMD, Anthrax'}
+                            value={vaccineForm.vaccineName}
+                            onChange={(e) =>
+                              setVaccineForm({ ...vaccineForm, vaccineName: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Administered Date</label>
+                          <input
+                            type="date"
+                            value={vaccineForm.dateAdministered}
+                            onChange={(e) =>
+                              setVaccineForm({ ...vaccineForm, dateAdministered: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Next Due Date</label>
+                          <input
+                            type="date"
+                            value={vaccineForm.nextDueDate}
+                            onChange={(e) =>
+                              setVaccineForm({ ...vaccineForm, nextDueDate: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-sm font-semibold hover:bg-emerald-700 border border-emerald-600 transition cursor-pointer"
+                        >
+                          Save Vaccine Record
+                        </button>
+                      </div>
+                    </form>
+
+                    <div className="space-y-2">
+                      <h4 className="font-mono font-bold text-slate-600 uppercase text-[11px]">
+                        Vaccination Timeline
+                      </h4>
+                      {selectedAnimal.vaccinationHistory?.length === 0 ? (
+                        <p className="text-slate-500 text-xs">No vaccinations registered yet.</p>
+                      ) : (
+                        selectedAnimal.vaccinationHistory.map((vac, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-sm border border-slate-200 bg-white flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <p className="font-bold text-slate-900">{vac.vaccineName}</p>
+                              <p className="text-slate-500 font-mono text-[11px]">
+                                {new Date(vac.dateAdministered).toLocaleDateString()}
+                                {vac.administeredBy && ` • ${vac.administeredBy}`}
+                              </p>
+                            </div>
+                            <div>
+                              {vac.nextDueDate ? (
+                                <span className="font-mono font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-sm border border-amber-200 text-[10px]">
+                                  DUE: {new Date(vac.nextDueDate).toLocaleDateString()}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-slate-400 text-[10px]">
+                                  NO BOOSTER
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {detailTab === 'production' && !isBatch && (
+                  <div className="mt-4 space-y-4">
+                    <form
+                      onSubmit={handleAddMilk}
+                      className="p-3.5 rounded-sm bg-sky-50/50 border border-sky-200 text-xs space-y-3"
+                    >
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 uppercase font-mono text-[11px]">
+                        <Milk className="w-3.5 h-3.5 text-sky-600" />
+                        <span>Log Daily Milk Yield</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                          <label className="block text-slate-600 mb-1">Date</label>
+                          <input
+                            type="date"
+                            value={milkForm.date}
+                            onChange={(e) => setMilkForm({ ...milkForm, date: e.target.value })}
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Morning (L)</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            required
+                            placeholder="8.5"
+                            value={milkForm.morningYield}
+                            onChange={(e) =>
+                              setMilkForm({ ...milkForm, morningYield: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Evening (L)</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            required
+                            placeholder="6.5"
+                            value={milkForm.eveningYield}
+                            onChange={(e) =>
+                              setMilkForm({ ...milkForm, eveningYield: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Fat %</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={milkForm.fatPercentage}
+                            onChange={(e) =>
+                              setMilkForm({ ...milkForm, fatPercentage: e.target.value })
+                            }
+                            className="w-full px-2.5 py-1.5 font-mono"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          className="px-3.5 py-1.5 bg-sky-600 text-white rounded-sm font-semibold hover:bg-sky-700 border border-sky-600 transition cursor-pointer"
+                        >
+                          Log Milk Entry
+                        </button>
+                      </div>
+                    </form>
+
+                    <div className="overflow-x-auto border border-slate-200 rounded-sm">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 uppercase text-[11px]">
+                          <tr>
+                            <th className="px-3 py-2">Date</th>
+                            <th className="px-3 py-2 text-right">Morning</th>
+                            <th className="px-3 py-2 text-right">Evening</th>
+                            <th className="px-3 py-2 text-right">Total</th>
+                            <th className="px-3 py-2 text-right">Fat %</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedAnimal.milkProduction?.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                                No milk records logged yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            selectedAnimal.milkProduction.map((rec, i) => (
+                              <tr key={i} className="hover:bg-slate-50">
+                                <td className="px-3 py-2 font-mono font-medium">
+                                  {new Date(rec.date).toLocaleDateString()}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                  {rec.morningYield} L
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                  {rec.eveningYield} L
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-bold text-sky-700">
+                                  {rec.totalYield} L
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                  {rec.fatPercentage}%
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {detailTab === 'production' && isBatch && (
+                  <div className="mt-4 space-y-4">
+                    <form
+                      onSubmit={handleAddEgg}
+                      className="p-3.5 rounded-sm bg-amber-50/50 border border-amber-200 text-xs space-y-3"
+                    >
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 uppercase font-mono text-[11px]">
+                        <Egg className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Log Daily Flock Egg, Feed &amp; Mortality</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        <div>
+                          <label className="block text-slate-600 mb-1">Date</label>
+                          <input
+                            type="date"
+                            value={eggForm.date}
+                            onChange={(e) => setEggForm({ ...eggForm, date: e.target.value })}
+                            className="w-full px-2 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Eggs Collected</label>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="0"
+                            value={eggForm.eggsCollected}
+                            onChange={(e) =>
+                              setEggForm({ ...eggForm, eggsCollected: e.target.value })
+                            }
+                            className="w-full px-2 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Damaged</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={eggForm.damagedEggs}
+                            onChange={(e) =>
+                              setEggForm({ ...eggForm, damagedEggs: e.target.value })
+                            }
+                            className="w-full px-2 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Mortality Today</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={eggForm.mortalityToday}
+                            onChange={(e) =>
+                              setEggForm({ ...eggForm, mortalityToday: e.target.value })
+                            }
+                            className="w-full px-2 py-1.5 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Feed Used (kg)</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            placeholder="45"
+                            value={eggForm.feedConsumedKg}
+                            onChange={(e) =>
+                              setEggForm({ ...eggForm, feedConsumedKg: e.target.value })
+                            }
+                            className="w-full px-2 py-1.5 font-mono"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          className="px-3.5 py-1.5 bg-amber-600 text-white rounded-sm font-semibold hover:bg-amber-700 border border-amber-600 transition cursor-pointer"
+                        >
+                          Save Daily Flock Log
+                        </button>
+                      </div>
+                    </form>
+
+                    <div className="overflow-x-auto border border-slate-200 rounded-sm">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 uppercase text-[11px]">
+                          <tr>
+                            <th className="px-3 py-2">Date</th>
+                            <th className="px-3 py-2 text-right">Eggs</th>
+                            <th className="px-3 py-2 text-right">Damaged</th>
+                            <th className="px-3 py-2 text-right">Mortality</th>
+                            <th className="px-3 py-2 text-right">Feed (kg)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedAnimal.eggProduction?.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                                No daily flock records logged yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            selectedAnimal.eggProduction.map((rec, i) => (
+                              <tr key={i} className="hover:bg-slate-50">
+                                <td className="px-3 py-2 font-mono font-medium">
+                                  {new Date(rec.date).toLocaleDateString()}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-bold text-amber-700">
+                                  {rec.eggsCollected}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                  {rec.damagedEggs}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-rose-600">
+                                  {rec.mortalityToday}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono text-slate-700">
+                                  {rec.feedConsumedKg} kg
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </Modal>
       )}
     </div>
