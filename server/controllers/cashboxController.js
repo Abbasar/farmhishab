@@ -10,6 +10,9 @@ function formatCashbox(row) {
     accountNumber: row.accountNumber || '',
     balance: Number(row.balance) || 0,
     isDefault: Boolean(row.isDefault),
+    farmId: row.farmId ? String(row.farmId) : null,
+    farmName: row.farmName || '',
+    farmType: row.farmType || '',
     notes: row.notes || '',
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -57,6 +60,21 @@ exports.getCashboxes = async (req, res, next) => {
       });
     }
     const pool = getPool();
+    if (req.query.scope === 'all') {
+      await ensureDefaultCashbox(pool, req.user.id, req.farmId);
+      const [rows] = await pool.query(
+        `SELECT c.*, f.name AS farmName, f.farmType AS farmType
+         FROM cashboxes c
+         LEFT JOIN farms f ON c.farmId = f.id
+         WHERE c.ownerId = ?
+         ORDER BY c.farmId ASC, c.isDefault DESC, c.id ASC`,
+        [req.user.id]
+      );
+      return res.status(200).json({
+        success: true,
+        data: rows.map(formatCashbox),
+      });
+    }
     const rows = await ensureDefaultCashbox(pool, req.user.id, req.farmId);
     res.status(200).json({
       success: true,

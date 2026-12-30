@@ -102,7 +102,15 @@ exports.getAnimals = async (req, res, next) => {
       params.push(req.farmId);
     }
 
-    if (species && species !== 'all') {
+    const farmSpecies =
+      req.activeFarm?.farmType && req.activeFarm.farmType !== 'mixed'
+        ? req.activeFarm.farmType.toLowerCase()
+        : null;
+
+    if (farmSpecies) {
+      sql += ' AND LOWER(species) = ?';
+      params.push(farmSpecies);
+    } else if (species && species !== 'all') {
       sql += ' AND species = ?';
       params.push(species.toLowerCase());
     }
@@ -188,18 +196,24 @@ exports.createAnimal = async (req, res, next) => {
 
     const cleanTag = tagId.trim();
     const [existing] = await pool.query(
-      'SELECT id FROM animals WHERE ownerId = ? AND tagId = ?',
-      [req.user.id, cleanTag]
+      req.farmId
+        ? 'SELECT id FROM animals WHERE ownerId = ? AND farmId = ? AND tagId = ?'
+        : 'SELECT id FROM animals WHERE ownerId = ? AND tagId = ?',
+      req.farmId ? [req.user.id, req.farmId, cleanTag] : [req.user.id, cleanTag]
     );
 
     if (existing.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `An entry with Tag / Batch ID "${tagId}" already exists on your farm`,
+        message: `An entry with Tag / Batch ID "${tagId}" already exists on this farm`,
       });
     }
 
-    const normalizedSpecies = (species || 'cow').toLowerCase();
+    const farmSpecies =
+      req.activeFarm?.farmType && req.activeFarm.farmType !== 'mixed'
+        ? req.activeFarm.farmType.toLowerCase()
+        : null;
+    const normalizedSpecies = farmSpecies || (species || 'cow').toLowerCase();
     const isPoultry = normalizedSpecies === 'poultry';
     const resolvedMode = trackingMode || (isPoultry ? 'batch' : 'individual');
     const resolvedQty = resolvedMode === 'batch' ? Math.max(1, Number(quantity) || 1) : 1;

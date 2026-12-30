@@ -442,18 +442,24 @@ export default function Animals() {
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <span className="font-semibold text-[11px] uppercase font-mono">Species:</span>
-            <select
-              value={speciesFilter}
-              onChange={(e) => setSpeciesFilter(e.target.value)}
-              className="border border-slate-200 rounded-sm px-2.5 py-1 text-xs bg-white"
-            >
-              <option value="all">All Species</option>
-              <option value="cow">Cow / Cattle</option>
-              <option value="goat">Goat</option>
-              <option value="buffalo">Buffalo</option>
-              <option value="sheep">Sheep</option>
-              <option value="poultry">Poultry (Batch)</option>
-            </select>
+            {effectiveSpecies ? (
+              <span className="px-2.5 py-1 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono font-bold text-xs uppercase">
+                {effectiveSpecies}
+              </span>
+            ) : (
+              <select
+                value={speciesFilter}
+                onChange={(e) => setSpeciesFilter(e.target.value)}
+                className="border border-slate-200 rounded-sm px-2.5 py-1 text-xs bg-white"
+              >
+                <option value="all">All Species</option>
+                <option value="cow">Cow / Cattle</option>
+                <option value="goat">Goat</option>
+                <option value="buffalo">Buffalo</option>
+                <option value="sheep">Sheep</option>
+                <option value="poultry">Poultry (Batch)</option>
+              </select>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
@@ -661,36 +667,48 @@ export default function Animals() {
 
         <form onSubmit={handleSubmitAnimal} className="space-y-3.5 text-xs">
           {/* STEP 1: SPECIES SELECTOR FIRST */}
-          <div className="p-3 rounded-sm bg-slate-50 border border-slate-200">
-            <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-600 mb-2">
-              1. Select Species (Form fields adapt automatically) *
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-              {[
-                { id: 'cow', label: 'Cow' },
-                { id: 'buffalo', label: 'Buffalo' },
-                { id: 'goat', label: 'Goat' },
-                { id: 'sheep', label: 'Sheep' },
-                { id: 'poultry', label: 'Poultry (Batch)' },
-              ].map((sp) => {
-                const active = formData.species === sp.id;
-                return (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    onClick={() => handleSpeciesChange(sp.id)}
-                    className={`py-1.5 px-2 rounded-sm font-semibold text-xs border transition cursor-pointer ${
-                      active
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
-                    }`}
-                  >
-                    {sp.label}
-                  </button>
-                );
-              })}
+          {effectiveSpecies ? (
+            <div className="p-2.5 rounded-sm bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
+              <span className="text-[11px] font-mono font-bold uppercase text-emerald-900">
+                Farm Animal Type: {effectiveSpecies.toUpperCase()}
+                {effectiveSpecies === 'poultry' ? ' (Batch Mode)' : ' (Individual Mode)'}
+              </span>
+              <span className="text-[10px] font-mono text-emerald-700 bg-white px-2 py-0.5 rounded-sm border border-emerald-200">
+                {activeFarm?.name || 'Active Farm'}
+              </span>
             </div>
-          </div>
+          ) : (
+            <div className="p-3 rounded-sm bg-slate-50 border border-slate-200">
+              <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-600 mb-2">
+                1. Select Species (Form fields adapt automatically) *
+              </label>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                {[
+                  { id: 'cow', label: 'Cow' },
+                  { id: 'buffalo', label: 'Buffalo' },
+                  { id: 'goat', label: 'Goat' },
+                  { id: 'sheep', label: 'Sheep' },
+                  { id: 'poultry', label: 'Poultry (Batch)' },
+                ].map((sp) => {
+                  const active = formData.species === sp.id;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => handleSpeciesChange(sp.id)}
+                      className={`py-1.5 px-2 rounded-sm font-semibold text-xs border transition cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {isPoultryForm ? (
             /* ================= POULTRY BATCH FIELDS ================= */

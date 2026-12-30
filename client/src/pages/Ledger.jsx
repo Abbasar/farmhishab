@@ -17,8 +17,11 @@ import api from '../api/axios';
 import Badge from '../components/Badge';
 import Modal from '../components/Modal';
 import MetricCard from '../components/MetricCard';
+import { useFarm } from '../context/FarmContext';
 
 export default function Ledger() {
+  const { activeFarm, farms } = useFarm();
+  const [scope, setScope] = useState('farm');
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState(null);
   const [cashboxes, setCashboxes] = useState([]);
@@ -48,7 +51,7 @@ export default function Ledger() {
   const fetchTransactions = async () => {
     try {
       setLoading(true);
-      const params = {};
+      const params = { scope };
       if (typeFilter !== 'all') params.type = typeFilter;
       if (categoryFilter !== 'all') params.category = categoryFilter;
       if (startDate) params.startDate = startDate;
@@ -57,8 +60,8 @@ export default function Ledger() {
 
       const [txRes, sumRes, boxRes] = await Promise.all([
         api.get('/transactions', { params }),
-        api.get('/transactions/summary'),
-        api.get('/cashboxes'),
+        api.get('/transactions/summary', { params: { scope } }),
+        api.get('/cashboxes', { params: { scope } }),
       ]);
 
       if (txRes.data.success) setTransactions(txRes.data.data);
@@ -73,7 +76,7 @@ export default function Ledger() {
 
   useEffect(() => {
     fetchTransactions();
-  }, [typeFilter, categoryFilter, startDate, endDate]);
+  }, [typeFilter, categoryFilter, startDate, endDate, scope]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -172,6 +175,34 @@ export default function Ledger() {
           </button>
         </div>
       </div>
+
+      {/* Farm Scope Tabs */}
+      {farms.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-sm border border-slate-200 shadow-xs no-print">
+          <button
+            type="button"
+            onClick={() => setScope('farm')}
+            className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition cursor-pointer ${
+              scope === 'farm'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {activeFarm?.name || 'Active Farm'} ({activeFarm?.farmType?.toUpperCase() || 'FARM'}) Only
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('all')}
+            className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition cursor-pointer ${
+              scope === 'all'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            All Farms Combined (সকল খামারের মোট হিসাব)
+          </button>
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       {summary && (
@@ -326,11 +357,18 @@ export default function Ledger() {
                     </td>
                     <td className="py-2.5 px-3">
                       <p className="font-medium text-slate-900">{tx.notes || '—'}</p>
-                      {tx.reference && (
-                        <p className="text-[10px] text-slate-500 mt-0.5 font-mono">
-                          REF: {tx.reference}
-                        </p>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        {scope === 'all' && tx.farmName && (
+                          <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200">
+                            {tx.farmName}
+                          </span>
+                        )}
+                        {tx.reference && (
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            REF: {tx.reference}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px] uppercase">
                       <div>{tx.paymentMethod.replace(/_/g, ' ')}</div>

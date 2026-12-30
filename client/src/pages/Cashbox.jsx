@@ -13,8 +13,11 @@ import {
 import api from '../api/axios';
 import Modal from '../components/Modal';
 import MetricCard from '../components/MetricCard';
+import { useFarm } from '../context/FarmContext';
 
 export default function Cashbox() {
+  const { activeFarm, farms } = useFarm();
+  const [scope, setScope] = useState('farm');
   const [cashboxes, setCashboxes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -35,7 +38,7 @@ export default function Cashbox() {
   const fetchCashboxes = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/cashboxes');
+      const res = await api.get('/cashboxes', { params: { scope } });
       if (res.data.success) {
         setCashboxes(res.data.data);
       }
@@ -48,7 +51,7 @@ export default function Cashbox() {
 
   useEffect(() => {
     fetchCashboxes();
-  }, []);
+  }, [scope]);
 
   const handleOpenAdd = (box = null) => {
     if (box) {
@@ -141,6 +144,34 @@ export default function Cashbox() {
         </button>
       </div>
 
+      {/* Farm Scope Tabs */}
+      {farms.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-sm border border-slate-200 shadow-xs no-print">
+          <button
+            type="button"
+            onClick={() => setScope('farm')}
+            className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition cursor-pointer ${
+              scope === 'farm'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {activeFarm?.name || 'Active Farm'} ({activeFarm?.farmType?.toUpperCase() || 'FARM'}) Only
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('all')}
+            className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition cursor-pointer ${
+              scope === 'all'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            All Farms Combined (সকল খামারের মোট ক্যাশবক্স)
+          </button>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <MetricCard
@@ -200,6 +231,11 @@ export default function Cashbox() {
                           {box.type.replace(/_/g, ' ')}
                           {box.accountNumber ? ` • ${box.accountNumber}` : ''}
                         </p>
+                        {scope === 'all' && box.farmName && (
+                          <span className="inline-block mt-1 text-[9px] font-mono font-bold uppercase px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200">
+                            {box.farmName}
+                          </span>
+                        )}
                       </div>
                     </div>
 

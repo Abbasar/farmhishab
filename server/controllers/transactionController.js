@@ -23,6 +23,9 @@ function formatTransaction(row) {
           }
         : String(row.relatedAnimalId)
       : null,
+    farmId: row.farmId ? String(row.farmId) : null,
+    farmName: row.farmName || '',
+    farmType: row.farmType || '',
     reference: row.reference,
     notes: row.notes,
     createdAt: row.createdAt,
@@ -36,19 +39,21 @@ function formatTransaction(row) {
 exports.getTransactions = async (req, res, next) => {
   try {
     const pool = getPool();
-    const { type, category, startDate, endDate, search } = req.query;
+    const { type, category, startDate, endDate, search, scope } = req.query;
+    const isAllScope = scope === 'all';
 
     let sql = `
       SELECT t.*, a.tagId AS animalTagId, a.name AS animalName, a.species AS animalSpecies,
-             c.name AS cashboxName
+             c.name AS cashboxName, f.name AS farmName, f.farmType AS farmType
       FROM transactions t
       LEFT JOIN animals a ON t.relatedAnimalId = a.id
       LEFT JOIN cashboxes c ON t.cashboxId = c.id
+      LEFT JOIN farms f ON t.farmId = f.id
       WHERE t.ownerId = ?
     `;
     const params = [req.user.id];
 
-    if (req.farmId) {
+    if (!isAllScope && req.farmId) {
       sql += ' AND t.farmId = ?';
       params.push(req.farmId);
     }
@@ -328,9 +333,10 @@ exports.deleteTransaction = async (req, res, next) => {
 exports.getFinancialSummary = async (req, res, next) => {
   try {
     const pool = getPool();
+    const isAllScope = req.query.scope === 'all';
     let sql = 'SELECT type, category, amount FROM transactions WHERE ownerId = ?';
     const params = [req.user.id];
-    if (req.farmId) {
+    if (!isAllScope && req.farmId) {
       sql += ' AND farmId = ?';
       params.push(req.farmId);
     }

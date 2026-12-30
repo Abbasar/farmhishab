@@ -408,7 +408,9 @@ export default function Layout() {
               </div>
             </div>
           ) : (
-            <Outlet />
+            <div key={activeFarmId || 'default'}>
+              <Outlet />
+            </div>
           )}
         </main>
       </div>

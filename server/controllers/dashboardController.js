@@ -8,15 +8,25 @@ exports.getDashboardStats = async (req, res, next) => {
     const pool = getPool();
     const ownerId = req.user.id;
 
-    const farmId = req.farmId || null;
+    const isAllScope = req.query.scope === 'all';
+    const farmId = isAllScope ? null : req.farmId || null;
+    const farmSpecies =
+      !isAllScope && req.activeFarm?.farmType && req.activeFarm.farmType !== 'mixed'
+        ? req.activeFarm.farmType.toLowerCase()
+        : null;
 
     // 1. Animals
-    const [animals] = await pool.query(
-      farmId
-        ? 'SELECT * FROM animals WHERE ownerId = ? AND farmId = ?'
-        : 'SELECT * FROM animals WHERE ownerId = ?',
-      farmId ? [ownerId, farmId] : [ownerId]
-    );
+    let animalSql = 'SELECT * FROM animals WHERE ownerId = ?';
+    const animalParams = [ownerId];
+    if (farmId) {
+      animalSql += ' AND farmId = ?';
+      animalParams.push(farmId);
+    }
+    if (farmSpecies) {
+      animalSql += ' AND LOWER(species) = ?';
+      animalParams.push(farmSpecies);
+    }
+    const [animals] = await pool.query(animalSql, animalParams);
     let totalAnimals = 0;
 
     const speciesBreakdown = {};

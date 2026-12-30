@@ -15,8 +15,11 @@ import {
 } from 'lucide-react';
 import api from '../api/axios';
 import MetricCard from '../components/MetricCard';
+import { useFarm } from '../context/FarmContext';
 
 export default function Dashboard() {
+  const { activeFarm, farms } = useFarm();
+  const [scope, setScope] = useState('farm');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,7 +28,7 @@ export default function Dashboard() {
   const fetchStats = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/dashboard/stats');
+      const res = await api.get('/dashboard/stats', { params: { scope } });
       if (res.data.success) {
         setData(res.data.data);
       }
@@ -38,7 +41,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchStats();
-  }, []);
+  }, [scope]);
 
   if (loading) {
     return (
@@ -89,11 +92,39 @@ export default function Dashboard() {
             </span>
           </h1>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Real-time livestock health, milk production &amp; financial summary
+            {scope === 'all'
+              ? 'Combined overview across all your farms (সকল খামারের মোট হিসাব)'
+              : `${activeFarm?.name || 'Active Farm'} — real-time livestock, production & financial summary`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {farms.length > 1 && (
+            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-sm border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setScope('farm')}
+                className={`px-2.5 py-1 rounded-sm text-[11px] font-semibold transition cursor-pointer ${
+                  scope === 'farm'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {activeFarm?.name || 'This Farm'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={`px-2.5 py-1 rounded-sm text-[11px] font-semibold transition cursor-pointer ${
+                  scope === 'all'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                All Farms (মোট)
+              </button>
+            </div>
+          )}
           <Link
             to="/animals"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold shadow-xs transition cursor-pointer"

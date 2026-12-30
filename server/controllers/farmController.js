@@ -28,6 +28,19 @@ function formatFarm(row) {
 }
 
 async function backfillNullFarmIds(pool, ownerId, primaryFarmId) {
+  try {
+    const [farms] = await pool.query('SELECT id, farmType FROM farms WHERE ownerId = ? ORDER BY id ASC', [ownerId]);
+    for (const f of farms) {
+      if (f.farmType && f.farmType !== 'mixed') {
+        await pool.query(
+          'UPDATE `animals` SET farmId = ? WHERE ownerId = ? AND farmId IS NULL AND LOWER(species) = ?',
+          [f.id, ownerId, f.farmType.toLowerCase()]
+        );
+      }
+    }
+  } catch (e) {
+    // ignore
+  }
   const tables = ['animals', 'inventories', 'ration_plans', 'transactions', 'cashboxes'];
   for (const tbl of tables) {
     try {
