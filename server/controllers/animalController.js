@@ -35,16 +35,55 @@ async function attachSubRecords(pool, animals) {
     eggMap[e.animalId].push({ ...e, _id: String(e.id) });
   }
 
-  return animals.map((a) => ({
-    ...a,
-    _id: String(a.id),
-    quantity: Number(a.quantity) || 1,
-    mortalityCount: Number(a.mortalityCount) || 0,
-    liveCount: Math.max(0, (Number(a.quantity) || 1) - (Number(a.mortalityCount) || 0)),
-    vaccinationHistory: vacMap[a.id] || [],
-    milkProduction: milkMap[a.id] || [],
-    eggProduction: eggMap[a.id] || [],
-  }));
+  const computeLiveAge = (a) => {
+    const base = Number(a.ageMonths) || 0;
+    const unit = a.ageUnit || (a.species === 'poultry' ? 'days' : 'months');
+    const start = a.ageStartDate
+      ? new Date(a.ageStartDate)
+      : new Date(a.createdAt || Date.now());
+    const startMidnight = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const now = new Date();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const elapsedDays = Math.max(
+      0,
+      Math.floor((todayMidnight.getTime() - startMidnight.getTime()) / (1000 * 60 * 60 * 24))
+    );
+
+    if (unit === 'days') {
+      return { liveAge: base + elapsedDays, liveAgeDaysRemainder: 0, elapsedDays };
+    }
+    if (unit === 'weeks') {
+      const totalDays = base * 7 + elapsedDays;
+      return {
+        liveAge: Math.floor(totalDays / 7),
+        liveAgeDaysRemainder: totalDays % 7,
+        elapsedDays,
+      };
+    }
+    const addedMonths = Math.floor(elapsedDays / 30);
+    return {
+      liveAge: base + addedMonths,
+      liveAgeDaysRemainder: elapsedDays % 30,
+      elapsedDays,
+    };
+  };
+
+  return animals.map((a) => {
+    const ageInfo = computeLiveAge(a);
+    return {
+      ...a,
+      _id: String(a.id),
+      quantity: Number(a.quantity) || 1,
+      mortalityCount: Number(a.mortalityCount) || 0,
+      liveCount: Math.max(0, (Number(a.quantity) || 1) - (Number(a.mortalityCount) || 0)),
+      liveAge: ageInfo.liveAge,
+      liveAgeDaysRemainder: ageInfo.liveAgeDaysRemainder,
+      elapsedDays: ageInfo.elapsedDays,
+      vaccinationHistory: vacMap[a.id] || [],
+      milkProduction: milkMap[a.id] || [],
+      eggProduction: eggMap[a.id] || [],
+    };
+  });
 }
 
 // @desc    Get all livestock animals / poultry batches for authenticated owner
@@ -165,8 +204,8 @@ exports.createAnimal = async (req, res, next) => {
     const [result] = await pool.query(
       `INSERT INTO animals (
         ownerId, tagId, name, species, trackingMode, quantity, mortalityCount,
-        breed, gender, ageMonths, ageUnit, weight, healthStatus, stage, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        breed, gender, ageMonths, ageUnit, ageStartDate, weight, healthStatus, stage, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         cleanTag,
@@ -179,6 +218,7 @@ exports.createAnimal = async (req, res, next) => {
         gender || (isPoultry ? 'mixed' : 'female'),
         Number(ageMonths) || 0,
         resolvedAgeUnit,
+        req.body.ageStartDate ? new Date(req.body.ageStartDate) : new Date(),
         Number(weight) || 0,
         healthStatus || 'healthy',
         stage || (isPoultry ? 'broiler' : 'milking'),
@@ -247,6 +287,14 @@ exports.updateAnimal = async (req, res, next) => {
       }
     }
 
+    const shouldResetAgeStart =
+      ageMonths !== undefined || ageUnit !== undefined || req.body.ageStartDate !== undefined;
+    const newAgeStart = shouldResetAgeStart
+      ? req.body.ageStartDate
+        ? new Date(req.body.ageStartDate)
+        : new Date()
+      : null;
+
     await pool.query(
       `UPDATE animals SET
         tagId = COALESCE(?, tagId),
@@ -259,6 +307,7 @@ exports.updateAnimal = async (req, res, next) => {
         gender = COALESCE(?, gender),
         ageMonths = COALESCE(?, ageMonths),
         ageUnit = COALESCE(?, ageUnit),
+        ageStartDate = COALESCE(?, ageStartDate),
         weight = COALESCE(?, weight),
         healthStatus = COALESCE(?, healthStatus),
         stage = COALESCE(?, stage),
@@ -275,6 +324,7 @@ exports.updateAnimal = async (req, res, next) => {
         gender || null,
         ageMonths !== undefined ? Number(ageMonths) : null,
         ageUnit || null,
+        newAgeStart,
         weight !== undefined ? Number(weight) : null,
         healthStatus || null,
         stage || null,

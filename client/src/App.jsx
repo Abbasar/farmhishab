@@ -9,6 +9,8 @@ import Animals from './pages/Animals';
 import Inventory from './pages/Inventory';
 import RationPlanner from './pages/RationPlanner';
 import Ledger from './pages/Ledger';
+import Cashbox from './pages/Cashbox';
+import FarmsPackages from './pages/FarmsPackages';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -80,9 +82,12 @@ export default function App() {
           >
             <Route index element={<Dashboard />} />
             <Route path="animals" element={<Animals />} />
+            <Route path="panel/:speciesType" element={<Animals />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="ration-planner" element={<RationPlanner />} />
             <Route path="ledger" element={<Ledger />} />
+            <Route path="cashbox" element={<Cashbox />} />
+            <Route path="farms" element={<FarmsPackages />} />
           </Route>
 
           {/* Catch all fallback */}

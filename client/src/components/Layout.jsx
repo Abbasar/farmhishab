@@ -13,6 +13,9 @@ import {
   Activity,
   PanelLeftClose,
   PanelLeftOpen,
+  Wallet,
+  Package,
+  Egg,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -37,8 +40,38 @@ export default function Layout() {
           icon: LayoutDashboard,
         },
         {
-          name: 'Livestock Registry',
+          name: 'All Livestock',
           path: '/animals',
+          icon: Activity,
+        },
+      ],
+    },
+    {
+      label: 'Animal Panels',
+      items: [
+        {
+          name: 'Dairy / Cattle Panel',
+          path: '/panel/cow',
+          icon: Activity,
+        },
+        {
+          name: 'Poultry Flock Panel',
+          path: '/panel/poultry',
+          icon: Egg,
+        },
+        {
+          name: 'Goat Farm Panel',
+          path: '/panel/goat',
+          icon: Activity,
+        },
+        {
+          name: 'Sheep Farm Panel',
+          path: '/panel/sheep',
+          icon: Activity,
+        },
+        {
+          name: 'Buffalo Panel',
+          path: '/panel/buffalo',
           icon: Activity,
         },
       ],
@@ -60,12 +93,22 @@ export default function Layout() {
       ],
     },
     {
-      label: 'Finance',
+      label: 'Finance & Packages',
       items: [
+        {
+          name: 'Cashbox & Wallets',
+          path: '/cashbox',
+          icon: Wallet,
+        },
         {
           name: 'Expense & Ledger',
           path: '/ledger',
           icon: ReceiptText,
+        },
+        {
+          name: 'My Farms & Packages',
+          path: '/farms',
+          icon: Package,
         },
       ],
     },

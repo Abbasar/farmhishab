@@ -1,4 +1,5 @@
 const { getPool } = require('../config/db');
+const { ensureDefaultCashbox } = require('./cashboxController');
 
 function formatTransaction(row) {
   return {
@@ -10,6 +11,8 @@ function formatTransaction(row) {
     amount: Number(row.amount),
     date: row.date,
     paymentMethod: row.paymentMethod,
+    cashboxId: row.cashboxId ? String(row.cashboxId) : null,
+    cashboxName: row.cashboxName || '',
     relatedAnimal: row.relatedAnimalId
       ? row.animalTagId
         ? {
@@ -36,9 +39,11 @@ exports.getTransactions = async (req, res, next) => {
     const { type, category, startDate, endDate, search } = req.query;
 
     let sql = `
-      SELECT t.*, a.tagId AS animalTagId, a.name AS animalName, a.species AS animalSpecies
+      SELECT t.*, a.tagId AS animalTagId, a.name AS animalName, a.species AS animalSpecies,
+             c.name AS cashboxName
       FROM transactions t
       LEFT JOIN animals a ON t.relatedAnimalId = a.id
+      LEFT JOIN cashboxes c ON t.cashboxId = c.id
       WHERE t.ownerId = ?
     `;
     const params = [req.user.id];
@@ -124,28 +129,58 @@ exports.createTransaction = async (req, res, next) => {
       amount,
       date,
       paymentMethod,
+      cashboxId,
       relatedAnimal,
       reference,
       notes,
     } = req.body;
 
+    const boxes = await ensureDefaultCashbox(pool, req.user.id);
+    let targetBoxId = cashboxId ? Number(cashboxId) : null;
+    if (targetBoxId) {
+      const owns = boxes.some((b) => Number(b.id) === targetBoxId);
+      if (!owns) targetBoxId = null;
+    }
+    if (!targetBoxId) {
+      const defBox = boxes.find((b) => b.isDefault) || boxes[0];
+      targetBoxId = defBox ? defBox.id : null;
+    }
+
+    const numAmount = Number(amount) || 0;
+
     const [result] = await pool.query(
-      `INSERT INTO transactions (ownerId, type, category, amount, date, paymentMethod, relatedAnimalId, reference, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (ownerId, type, category, amount, date, paymentMethod, cashboxId, relatedAnimalId, reference, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         type,
         category,
-        Number(amount),
+        numAmount,
         date ? new Date(date) : new Date(),
         paymentMethod || 'cash',
+        targetBoxId,
         relatedAnimal ? Number(relatedAnimal) : null,
         reference || '',
         notes || '',
       ]
     );
 
-    const [rows] = await pool.query('SELECT * FROM transactions WHERE id = ?', [result.insertId]);
+    if (targetBoxId && numAmount > 0) {
+      const delta = type === 'income' ? numAmount : -numAmount;
+      await pool.query('UPDATE cashboxes SET balance = balance + ? WHERE id = ? AND ownerId = ?', [
+        delta,
+        targetBoxId,
+        req.user.id,
+      ]);
+    }
+
+    const [rows] = await pool.query(
+      `SELECT t.*, c.name AS cashboxName
+       FROM transactions t
+       LEFT JOIN cashboxes c ON t.cashboxId = c.id
+       WHERE t.id = ?`,
+      [result.insertId]
+    );
 
     res.status(201).json({
       success: true,
@@ -175,16 +210,36 @@ exports.updateTransaction = async (req, res, next) => {
     }
 
     const existing = existingRows[0];
+    const newType = req.body.type || existing.type;
+    const newAmount = req.body.amount !== undefined ? Number(req.body.amount) : Number(existing.amount);
+    const newCashboxId =
+      req.body.cashboxId !== undefined
+        ? req.body.cashboxId
+          ? Number(req.body.cashboxId)
+          : null
+        : existing.cashboxId;
+
+    // Reverse old cashbox impact
+    if (existing.cashboxId) {
+      const oldDelta = existing.type === 'income' ? -Number(existing.amount) : Number(existing.amount);
+      await pool.query('UPDATE cashboxes SET balance = balance + ? WHERE id = ? AND ownerId = ?', [
+        oldDelta,
+        existing.cashboxId,
+        req.user.id,
+      ]);
+    }
+
     await pool.query(
       `UPDATE transactions SET
-        type = ?, category = ?, amount = ?, date = ?, paymentMethod = ?, reference = ?, notes = ?
+        type = ?, category = ?, amount = ?, date = ?, paymentMethod = ?, cashboxId = ?, reference = ?, notes = ?
        WHERE id = ? AND ownerId = ?`,
       [
-        req.body.type || existing.type,
+        newType,
         req.body.category || existing.category,
-        req.body.amount !== undefined ? Number(req.body.amount) : existing.amount,
+        newAmount,
         req.body.date ? new Date(req.body.date) : existing.date,
         req.body.paymentMethod || existing.paymentMethod,
+        newCashboxId,
         req.body.reference !== undefined ? req.body.reference : existing.reference,
         req.body.notes !== undefined ? req.body.notes : existing.notes,
         req.params.id,
@@ -192,7 +247,23 @@ exports.updateTransaction = async (req, res, next) => {
       ]
     );
 
-    const [rows] = await pool.query('SELECT * FROM transactions WHERE id = ?', [req.params.id]);
+    // Apply new cashbox impact
+    if (newCashboxId) {
+      const newDelta = newType === 'income' ? newAmount : -newAmount;
+      await pool.query('UPDATE cashboxes SET balance = balance + ? WHERE id = ? AND ownerId = ?', [
+        newDelta,
+        newCashboxId,
+        req.user.id,
+      ]);
+    }
+
+    const [rows] = await pool.query(
+      `SELECT t.*, c.name AS cashboxName
+       FROM transactions t
+       LEFT JOIN cashboxes c ON t.cashboxId = c.id
+       WHERE t.id = ?`,
+      [req.params.id]
+    );
 
     res.status(200).json({
       success: true,
@@ -209,17 +280,32 @@ exports.updateTransaction = async (req, res, next) => {
 exports.deleteTransaction = async (req, res, next) => {
   try {
     const pool = getPool();
-    const [result] = await pool.query(
-      'DELETE FROM transactions WHERE id = ? AND ownerId = ?',
+    const [existingRows] = await pool.query(
+      'SELECT * FROM transactions WHERE id = ? AND ownerId = ?',
       [req.params.id, req.user.id]
     );
 
-    if (result.affectedRows === 0) {
+    if (!existingRows.length) {
       return res.status(404).json({
         success: false,
         message: 'Transaction not found',
       });
     }
+
+    const existing = existingRows[0];
+    if (existing.cashboxId) {
+      const reverseDelta = existing.type === 'income' ? -Number(existing.amount) : Number(existing.amount);
+      await pool.query('UPDATE cashboxes SET balance = balance + ? WHERE id = ? AND ownerId = ?', [
+        reverseDelta,
+        existing.cashboxId,
+        req.user.id,
+      ]);
+    }
+
+    await pool.query(
+      'DELETE FROM transactions WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
 
     res.status(200).json({
       success: true,

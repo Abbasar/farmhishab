@@ -20,6 +20,7 @@ import MetricCard from '../components/MetricCard';
 export default function Ledger() {
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [cashboxes, setCashboxes] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [typeFilter, setTypeFilter] = useState('all');
@@ -35,6 +36,7 @@ export default function Ledger() {
     amount: '',
     date: new Date().toISOString().split('T')[0],
     paymentMethod: 'cash',
+    cashboxId: '',
     reference: '',
     notes: '',
   };
@@ -52,13 +54,15 @@ export default function Ledger() {
       if (endDate) params.endDate = endDate;
       if (search) params.search = search;
 
-      const [txRes, sumRes] = await Promise.all([
+      const [txRes, sumRes, boxRes] = await Promise.all([
         api.get('/transactions', { params }),
         api.get('/transactions/summary'),
+        api.get('/cashboxes'),
       ]);
 
       if (txRes.data.success) setTransactions(txRes.data.data);
       if (sumRes.data.success) setSummary(sumRes.data.data);
+      if (boxRes.data.success) setCashboxes(boxRes.data.data);
     } catch (err) {
       console.error('Error fetching transactions:', err);
     } finally {
@@ -78,6 +82,7 @@ export default function Ledger() {
   const [editingTxId, setEditingTxId] = useState(null);
 
   const handleOpenAdd = (tx = null) => {
+    const defBox = cashboxes.find((b) => b.isDefault) || cashboxes[0];
     if (tx) {
       setEditingTxId(tx._id);
       setFormData({
@@ -86,12 +91,16 @@ export default function Ledger() {
         amount: String(tx.amount ?? ''),
         date: tx.date ? new Date(tx.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
         paymentMethod: tx.paymentMethod || 'cash',
+        cashboxId: tx.cashboxId || (defBox ? defBox._id : ''),
         reference: tx.reference || '',
         notes: tx.notes || '',
       });
     } else {
       setEditingTxId(null);
-      setFormData(initialForm);
+      setFormData({
+        ...initialForm,
+        cashboxId: defBox ? defBox._id : '',
+      });
     }
     setFormError('');
     setIsAddModalOpen(true);
@@ -313,7 +322,12 @@ export default function Ledger() {
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px] uppercase">
-                      {tx.paymentMethod.replace(/_/g, ' ')}
+                      <div>{tx.paymentMethod.replace(/_/g, ' ')}</div>
+                      {tx.cashboxName && (
+                        <div className="text-[10px] text-emerald-700 font-semibold normal-case">
+                          {tx.cashboxName}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <span
@@ -473,6 +487,25 @@ export default function Ledger() {
               </select>
             </div>
           </div>
+
+          {cashboxes.length > 0 && (
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Cashbox / Wallet (Auto-updates Balance)
+              </label>
+              <select
+                value={formData.cashboxId}
+                onChange={(e) => setFormData({ ...formData, cashboxId: e.target.value })}
+                className="w-full px-3 py-1.5 font-medium"
+              >
+                {cashboxes.map((box) => (
+                  <option key={box._id} value={box._id}>
+                    {box.name} {box.isDefault ? '(Default)' : ''} — ৳{Number(box.balance).toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">

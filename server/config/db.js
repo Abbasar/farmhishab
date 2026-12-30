@@ -101,6 +101,7 @@ async function initSchema() {
     `ALTER TABLE animals ADD COLUMN IF NOT EXISTS quantity INT NOT NULL DEFAULT 1`,
     `ALTER TABLE animals ADD COLUMN IF NOT EXISTS mortalityCount INT NOT NULL DEFAULT 0`,
     `ALTER TABLE animals ADD COLUMN IF NOT EXISTS ageUnit ENUM('months', 'days', 'weeks') DEFAULT 'months'`,
+    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS ageStartDate DATETIME NULL`,
     `ALTER TABLE animals MODIFY COLUMN gender VARCHAR(20) DEFAULT 'female'`,
     `ALTER TABLE animals MODIFY COLUMN stage VARCHAR(50) DEFAULT 'milking'`,
   ];
@@ -224,6 +225,45 @@ async function initSchema() {
       INDEX idx_owner_date (ownerId, date),
       FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (relatedAnimalId) REFERENCES animals(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  try {
+    await p.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS cashboxId INT NULL`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') console.warn('Migration note:', e.message);
+  }
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS cashboxes (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      type ENUM('cash', 'mobile_banking', 'bank', 'other') DEFAULT 'cash',
+      accountNumber VARCHAR(100) DEFAULT '',
+      balance DECIMAL(14,2) NOT NULL DEFAULT 0,
+      isDefault TINYINT(1) NOT NULL DEFAULT 0,
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS farms (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      ownerId INT NOT NULL,
+      name VARCHAR(180) NOT NULL,
+      farmType ENUM('cow', 'buffalo', 'goat', 'sheep', 'poultry', 'mixed') NOT NULL DEFAULT 'cow',
+      packagePlan VARCHAR(80) NOT NULL DEFAULT 'dairy_pro',
+      packageStatus ENUM('active', 'trial', 'expired') DEFAULT 'active',
+      monthlyFee DECIMAL(10,2) NOT NULL DEFAULT 499,
+      location VARCHAR(200) DEFAULT '',
+      isActive TINYINT(1) NOT NULL DEFAULT 1,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
