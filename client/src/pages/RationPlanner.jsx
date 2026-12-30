@@ -11,6 +11,47 @@ import {
 import api from '../api/axios';
 import Modal from '../components/Modal';
 
+const FEED_STAGES = {
+  cow: [
+    { id: 'lactating_mid', label: 'Mid / Late Lactating Cow' },
+    { id: 'lactating_early', label: 'Early / High-Yield Lactating' },
+    { id: 'calf_starter', label: 'Calf Starter (0–3 Months)' },
+    { id: 'heifer_grower', label: 'Heifer / Growing (3–18 Mo)' },
+    { id: 'dry_pregnant', label: 'Dry / Transition Pregnant' },
+    { id: 'bull_fattening', label: 'Beef Fattening / Bull' },
+  ],
+  buffalo: [
+    { id: 'lactating_mid', label: 'Mid / Late Lactating Buffalo' },
+    { id: 'lactating_early', label: 'Early / High-Yield Lactating' },
+    { id: 'calf_starter', label: 'Calf Starter (0–3 Months)' },
+    { id: 'heifer_grower', label: 'Heifer / Growing (3–18 Mo)' },
+    { id: 'dry_pregnant', label: 'Dry / Transition Pregnant' },
+    { id: 'bull_fattening', label: 'Fattening / Breeding Bull' },
+  ],
+  goat: [
+    { id: 'goat_lactating', label: 'Lactating Doe' },
+    { id: 'kid_starter', label: 'Kid Starter (0–3 Months)' },
+    { id: 'goat_grower', label: 'Growing / Fattening Goat' },
+    { id: 'goat_dry', label: 'Dry / Maintenance Goat' },
+  ],
+  sheep: [
+    { id: 'goat_lactating', label: 'Lactating Ewe' },
+    { id: 'kid_starter', label: 'Lamb Starter (0–3 Months)' },
+    { id: 'goat_grower', label: 'Growing / Fattening Sheep' },
+    { id: 'goat_dry', label: 'Dry / Maintenance Sheep' },
+  ],
+  poultry: [
+    { id: 'broiler_starter', label: 'Broiler Starter (0–14 Days)' },
+    { id: 'broiler_grower', label: 'Broiler Grower (15–28 Days)' },
+    { id: 'broiler_finisher', label: 'Broiler Finisher (29+ Days)' },
+    { id: 'layer_starter', label: 'Layer Chick Starter (0–6 Wks)' },
+    { id: 'layer_grower', label: 'Layer Grower / Pullet (7–18 Wks)' },
+    { id: 'layer_peak', label: 'Layer Production (Peak Lay)' },
+    { id: 'sonali_starter', label: 'Sonali Starter (0–4 Wks)' },
+    { id: 'sonali_grower', label: 'Sonali Grower / Finisher' },
+  ],
+};
+
 export default function RationPlanner() {
   const [animals, setAnimals] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
@@ -18,6 +59,7 @@ export default function RationPlanner() {
 
   const [selectedAnimalId, setSelectedAnimalId] = useState('');
   const [species, setSpecies] = useState('cow');
+  const [feedStage, setFeedStage] = useState('lactating_mid');
   const [targetWeight, setTargetWeight] = useState(450);
   const [dailyMilkYield, setDailyMilkYield] = useState(15);
   const [milkFatPercentage, setMilkFatPercentage] = useState(4.0);
@@ -38,40 +80,124 @@ export default function RationPlanner() {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState('');
 
-  const computeNrcDefaults = (sp, wt, milk, fat) => {
-    const weight = Number(wt) || 450;
+  const getDefaultStageForSpecies = (sp) => {
+    const list = FEED_STAGES[sp] || FEED_STAGES.cow;
+    return list[0].id;
+  };
+
+  const detectStageFromAnimal = (animal) => {
+    const sp = animal.species || 'cow';
+    const st = (animal.stage || '').toLowerCase();
+    const age = Number(animal.ageMonths) || 0;
+
+    if (sp === 'poultry') {
+      if (st === 'layer') {
+        if (age <= 42) return 'layer_starter';
+        if (age <= 126) return 'layer_grower';
+        return 'layer_peak';
+      }
+      if (st === 'sonali') {
+        return age <= 28 ? 'sonali_starter' : 'sonali_grower';
+      }
+      if (age <= 14) return 'broiler_starter';
+      if (age <= 28) return 'broiler_grower';
+      return 'broiler_finisher';
+    }
+
+    if (sp === 'goat' || sp === 'sheep') {
+      if (st === 'calf') return 'kid_starter';
+      if (st === 'heifer' || st === 'growing') return 'goat_grower';
+      if (st === 'dry') return 'goat_dry';
+      return 'goat_lactating';
+    }
+
+    if (st === 'calf') return 'calf_starter';
+    if (st === 'heifer' || st === 'growing') return 'heifer_grower';
+    if (st === 'dry') return 'dry_pregnant';
+    if (st === 'bull') return 'bull_fattening';
+    return 'lactating_mid';
+  };
+
+  const computeNrcDefaults = (sp, stageId, wt, milk, fat) => {
+    const weight = Number(wt) || (sp === 'poultry' ? 1.5 : 450);
     const m = Number(milk) || 0;
     const f = Number(fat) || 4.0;
     const fcm = m * (0.4 + 0.15 * f);
 
+    // Poultry NRC stage presets
     if (sp === 'poultry') {
-      return {
-        dmi: Number((weight * 0.08).toFixed(2)) || 0.12,
-        cp: 20.0,
-        me: 2950,
-        meUnit: 'kcal/kg',
+      const poultryTable = {
+        broiler_starter: { dmi: 0.04, cp: 23.0, me: 3000, meUnit: 'kcal/kg' },
+        broiler_grower: { dmi: 0.10, cp: 21.0, me: 3100, meUnit: 'kcal/kg' },
+        broiler_finisher: { dmi: 0.16, cp: 19.0, me: 3200, meUnit: 'kcal/kg' },
+        layer_starter: { dmi: 0.035, cp: 20.0, me: 2900, meUnit: 'kcal/kg' },
+        layer_grower: { dmi: 0.075, cp: 16.0, me: 2750, meUnit: 'kcal/kg' },
+        layer_peak: { dmi: 0.115, cp: 17.5, me: 2800, meUnit: 'kcal/kg' },
+        sonali_starter: { dmi: 0.03, cp: 21.0, me: 2900, meUnit: 'kcal/kg' },
+        sonali_grower: { dmi: 0.075, cp: 18.0, me: 2850, meUnit: 'kcal/kg' },
       };
+      return poultryTable[stageId] || poultryTable.broiler_grower;
     }
 
-    let dmi = 0;
-    let cpGrams = 0;
-    let meMJ = 0;
+    // Small Ruminant (Goat / Sheep) NRC stage formulas
     if (sp === 'goat' || sp === 'sheep') {
-      dmi = weight * 0.035 + 0.35 * m;
-      cpGrams = weight * 1.5 + 85 * m;
-      meMJ = 0.45 * Math.pow(weight, 0.75) + 4.8 * m;
-    } else {
-      dmi = weight * 0.022 + 0.33 * fcm;
-      cpGrams = weight * 0.9 + 88 * fcm;
-      meMJ = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
+      if (stageId === 'kid_starter') {
+        const dmi = Math.max(0.2, weight * 0.04);
+        const me = 0.50 * Math.pow(weight, 0.75);
+        return { dmi: Number(dmi.toFixed(2)), cp: 17.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      }
+      if (stageId === 'goat_grower') {
+        const dmi = weight * 0.038;
+        const me = 0.52 * Math.pow(weight, 0.75);
+        return { dmi: Number(dmi.toFixed(2)), cp: 15.0, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      }
+      if (stageId === 'goat_dry') {
+        const dmi = weight * 0.028;
+        const me = 0.42 * Math.pow(weight, 0.75);
+        return { dmi: Number(dmi.toFixed(2)), cp: 11.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+      }
+      const dmi = weight * 0.035 + 0.35 * m;
+      const cpGrams = weight * 1.5 + 85 * m;
+      const me = 0.45 * Math.pow(weight, 0.75) + 4.8 * m;
+      const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 14;
+      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
     }
-    const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 12;
-    return {
-      dmi: Number(dmi.toFixed(2)),
-      cp: Number(cpPct.toFixed(1)),
-      me: Number(meMJ.toFixed(1)),
-      meUnit: 'MJ/day',
-    };
+
+    // Cattle / Buffalo NRC stage formulas
+    if (stageId === 'calf_starter') {
+      const dmi = Math.max(0.8, weight * 0.03);
+      const me = 0.62 * Math.pow(weight, 0.75);
+      return { dmi: Number(dmi.toFixed(2)), cp: 18.0, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    }
+    if (stageId === 'heifer_grower') {
+      const dmi = weight * 0.025;
+      const me = 0.58 * Math.pow(weight, 0.75);
+      return { dmi: Number(dmi.toFixed(2)), cp: 14.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    }
+    if (stageId === 'dry_pregnant') {
+      const dmi = weight * 0.020;
+      const me = 0.60 * Math.pow(weight, 0.75);
+      return { dmi: Number(dmi.toFixed(2)), cp: 12.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    }
+    if (stageId === 'bull_fattening') {
+      const dmi = weight * 0.026;
+      const me = 0.65 * Math.pow(weight, 0.75);
+      return { dmi: Number(dmi.toFixed(2)), cp: 13.5, me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    }
+    if (stageId === 'lactating_early') {
+      const dmi = weight * 0.025 + 0.35 * fcm;
+      const cpGrams = weight * 1.0 + 95 * fcm;
+      const me = 0.55 * Math.pow(weight, 0.75) + 5.2 * fcm;
+      const cpPct = dmi > 0 ? Math.max(15.5, (cpGrams / (dmi * 1000)) * 100) : 16.5;
+      return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
+    }
+
+    // Default: lactating_mid
+    const dmi = weight * 0.022 + 0.33 * fcm;
+    const cpGrams = weight * 0.9 + 88 * fcm;
+    const me = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
+    const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 13.5;
+    return { dmi: Number(dmi.toFixed(2)), cp: Number(cpPct.toFixed(1)), me: Number(me.toFixed(1)), meUnit: 'MJ/day' };
   };
 
   useEffect(() => {
@@ -117,8 +243,14 @@ export default function RationPlanner() {
     init();
   }, []);
 
-  const applyNrcToFields = (sp = species, wt = targetWeight, milk = dailyMilkYield, fat = milkFatPercentage) => {
-    const defs = computeNrcDefaults(sp, wt, milk, fat);
+  const applyNrcToFields = (
+    sp = species,
+    stageId = feedStage,
+    wt = targetWeight,
+    milk = dailyMilkYield,
+    fat = milkFatPercentage
+  ) => {
+    const defs = computeNrcDefaults(sp, stageId, wt, milk, fat);
     setReqDMI(String(defs.dmi));
     setReqCP(String(defs.cp));
     setReqME(String(defs.me));
@@ -128,7 +260,7 @@ export default function RationPlanner() {
   const handleAnimalSelect = (id) => {
     setSelectedAnimalId(id);
     if (!id) {
-      applyNrcToFields(species, targetWeight, dailyMilkYield, milkFatPercentage);
+      applyNrcToFields(species, feedStage, targetWeight, dailyMilkYield, milkFatPercentage);
       return;
     }
     const animal = animals.find((a) => a._id === id);
@@ -138,14 +270,16 @@ export default function RationPlanner() {
       const latestMilk = animal.milkProduction?.[0];
       const milk = latestMilk ? latestMilk.totalYield || 0 : 0;
       const fat = latestMilk ? latestMilk.fatPercentage || 4.0 : 4.0;
+      const detectedStage = detectStageFromAnimal(animal);
 
       setSpecies(sp);
+      setFeedStage(detectedStage);
       setTargetWeight(wt);
       setDailyMilkYield(milk);
       setMilkFatPercentage(fat);
       setAnimalGroup(`${animal.tagId} (${animal.name || animal.breed})`);
       setPlanName(`Custom Ration for ${animal.tagId}`);
-      applyNrcToFields(sp, wt, milk, fat);
+      applyNrcToFields(sp, detectedStage, wt, milk, fat);
     }
   };
 
@@ -423,8 +557,8 @@ export default function RationPlanner() {
           </button>
         </div>
 
-        {/* Registered Animal Dropdown + Specs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        {/* Registered Animal Dropdown + Specs + Feed Stage */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
           <div className="sm:col-span-2">
             <label className="block font-semibold text-slate-700 mb-1">
               Registered Animal / Batch ({animals.length})
@@ -455,8 +589,10 @@ export default function RationPlanner() {
               value={species}
               onChange={(e) => {
                 const sp = e.target.value;
+                const defaultStage = getDefaultStageForSpecies(sp);
                 setSpecies(sp);
-                applyNrcToFields(sp, targetWeight, dailyMilkYield, milkFatPercentage);
+                setFeedStage(defaultStage);
+                applyNrcToFields(sp, defaultStage, targetWeight, dailyMilkYield, milkFatPercentage);
               }}
               className="w-full px-2.5 py-1.5 font-medium"
             >
@@ -465,6 +601,27 @@ export default function RationPlanner() {
               <option value="buffalo">Buffalo</option>
               <option value="sheep">Sheep</option>
               <option value="poultry">Poultry (Batch)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-emerald-700 mb-1">
+              Feed Stage (NRC)
+            </label>
+            <select
+              value={feedStage}
+              onChange={(e) => {
+                const st = e.target.value;
+                setFeedStage(st);
+                applyNrcToFields(species, st, targetWeight, dailyMilkYield, milkFatPercentage);
+              }}
+              className="w-full px-2.5 py-1.5 font-semibold border-emerald-300 bg-emerald-50/40 text-emerald-900"
+            >
+              {(FEED_STAGES[species] || FEED_STAGES.cow).map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -480,7 +637,7 @@ export default function RationPlanner() {
               onChange={(e) => {
                 const wt = Number(e.target.value);
                 setTargetWeight(wt);
-                applyNrcToFields(species, wt, dailyMilkYield, milkFatPercentage);
+                applyNrcToFields(species, feedStage, wt, dailyMilkYield, milkFatPercentage);
               }}
               className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
@@ -488,7 +645,7 @@ export default function RationPlanner() {
 
           <div>
             <label className="block font-semibold text-slate-600 mb-1">
-              {species === 'poultry' ? 'Milk / Egg Ref' : 'Daily Milk (L)'}
+              {species === 'poultry' ? 'Egg / Milk Ref' : 'Daily Milk (L)'}
             </label>
             <input
               type="number"
@@ -498,7 +655,7 @@ export default function RationPlanner() {
               onChange={(e) => {
                 const m = Number(e.target.value);
                 setDailyMilkYield(m);
-                applyNrcToFields(species, targetWeight, m, milkFatPercentage);
+                applyNrcToFields(species, feedStage, targetWeight, m, milkFatPercentage);
               }}
               className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
