@@ -7,9 +7,14 @@ import {
   CheckCircle2,
   Activity,
   Layers,
+  Sparkles,
+  AlertTriangle,
+  Info,
+  X,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
+import { optimizePoultryRation, getDefaultInclusionLimits } from '../utils/rationOptimizer';
 
 const FEED_STAGES = {
   cow: [
@@ -75,6 +80,7 @@ export default function RationPlanner() {
   const [dailyFedKg, setDailyFedKg] = useState('10');
 
   const [selectedIngredients, setSelectedIngredients] = useState([]);
+  const [optimizationResult, setOptimizationResult] = useState(null);
 
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
@@ -225,6 +231,7 @@ export default function RationPlanner() {
               if (item.category.includes('Green') || item.category.includes('Forage')) qty = 20;
               else if (item.category.includes('Roughage') || item.name.includes('Straw')) qty = 3;
               else if (item.category.includes('Mineral')) qty = 0.1;
+              const limits = getDefaultInclusionLimits(item, 'cow', 'lactating_mid');
               return {
                 _id: item._id,
                 name: item.name,
@@ -234,6 +241,10 @@ export default function RationPlanner() {
                 dryMatter: item.nutritionalValues?.dryMatter ?? 90,
                 crudeProtein: item.nutritionalValues?.crudeProtein ?? 0,
                 metabolizableEnergy: item.nutritionalValues?.metabolizableEnergy ?? 0,
+                calcium: item.nutritionalValues?.calcium ?? 0,
+                phosphorus: item.nutritionalValues?.phosphorus ?? 0,
+                minPct: limits.minPct,
+                maxPct: limits.maxPct,
               };
             });
             setSelectedIngredients(defaults);
@@ -510,11 +521,54 @@ export default function RationPlanner() {
     );
   };
 
+  const handleUpdateInclusionLimit = (index, field, value) => {
+    const updated = [...selectedIngredients];
+    updated[index] = {
+      ...updated[index],
+      [field]: value === '' ? '' : Math.max(0, Math.min(100, Number(value))),
+    };
+    setSelectedIngredients(updated);
+  };
+
+  const handleAutoOptimize = () => {
+    const targetMEKcalPerKg =
+      reqMEUnit === 'kcal/kg'
+        ? Number(reqME) || 3000
+        : reqMEUnit === 'MJ/kg'
+        ? Math.round((Number(reqME) || 12.5) * 239.006)
+        : requirements.dmi > 0
+        ? Math.round((requirements.meMJ * 239.006) / requirements.dmi)
+        : 2800;
+
+    const opt = optimizePoultryRation({
+      ingredients: selectedIngredients,
+      batchSize: 100,
+      targetCP: requirements.cpPercentage || 20,
+      targetME: targetMEKcalPerKg,
+      targetMineral: requirements.mineralPct || 0,
+      targetSalt: requirements.saltPct || 0,
+      feedStage,
+      species,
+    });
+
+    setOptimizationResult(opt);
+
+    if (opt.success && opt.weights) {
+      setSelectedIngredients((prev) =>
+        prev.map((item) => ({
+          ...item,
+          quantityKg: opt.weights[item._id] ?? item.quantityKg,
+        }))
+      );
+    }
+  };
+
   const handleAddIngredientFromInventory = (invItem) => {
     if (selectedIngredients.some((i) => i._id === invItem._id)) {
       alert(`"${invItem.name}" is already included in your formulation.`);
       return;
     }
+    const limits = getDefaultInclusionLimits(invItem, species, feedStage);
     setSelectedIngredients([
       ...selectedIngredients,
       {
@@ -526,6 +580,10 @@ export default function RationPlanner() {
         dryMatter: invItem.nutritionalValues?.dryMatter ?? 90,
         crudeProtein: invItem.nutritionalValues?.crudeProtein ?? 0,
         metabolizableEnergy: invItem.nutritionalValues?.metabolizableEnergy ?? 0,
+        calcium: invItem.nutritionalValues?.calcium ?? 0,
+        phosphorus: invItem.nutritionalValues?.phosphorus ?? 0,
+        minPct: limits.minPct,
+        maxPct: limits.maxPct,
       },
     ]);
   };
@@ -940,6 +998,17 @@ export default function RationPlanner() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAutoOptimize}
+              disabled={selectedIngredients.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer shadow-xs"
+              title="Run Least-Cost Linear Programming (LP) optimization for 100 kg batch"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Auto-Optimize (Least-Cost)</span>
+            </button>
+
             <span
               className={`px-2.5 py-1 rounded-sm text-[11px] font-mono font-bold border ${
                 Math.abs(formulatedTotals.freshKg - 100) <= 0.05
@@ -986,12 +1055,73 @@ export default function RationPlanner() {
           </div>
         </div>
 
+        {/* Least-Cost Optimization Feedback & Warnings */}
+        {optimizationResult && (
+          <div
+            className={`p-3 rounded-sm border text-xs space-y-2 ${
+              optimizationResult.status === 'optimal' && optimizationResult.warnings?.length === 0
+                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
+                : optimizationResult.status === 'relaxed'
+                ? 'bg-sky-50/80 border-sky-200 text-sky-900'
+                : 'bg-amber-50/80 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-mono font-bold uppercase bg-white border border-current/20">
+                  <Sparkles className="w-3 h-3" />
+                  {optimizationResult.status === 'optimal'
+                    ? 'OPTIMAL LEAST-COST'
+                    : optimizationResult.status === 'relaxed'
+                    ? 'BALANCED (±2–5% TOLERANCE)'
+                    : 'CLOSEST FIT (GOAL PROGRAMMING)'}
+                </span>
+                {optimizationResult.achieved && (
+                  <span className="font-mono text-[11px] font-semibold">
+                    ৳{optimizationResult.achieved.costPerKg}/kg • CP {optimizationResult.achieved.cpPct}% • ME{' '}
+                    {optimizationResult.achieved.meKcalPerKg} kcal/kg
+                    {optimizationResult.achieved.caPRatio
+                      ? ` • Ca:P ${optimizationResult.achieved.caPRatio}:1`
+                      : ''}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOptimizationResult(null)}
+                className="p-0.5 rounded-sm hover:bg-black/5 cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {optimizationResult.warnings && optimizationResult.warnings.length > 0 && (
+              <div className="space-y-1 pt-1 border-t border-black/10">
+                {optimizationResult.warnings.map((w, idx) => (
+                  <div key={idx} className="flex items-start gap-1.5 text-[11px]">
+                    {w.severity === 'info' ? (
+                      <Info className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    )}
+                    <span>
+                      <strong>{w.nutrient}:</strong> {w.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="overflow-x-auto border border-slate-200 rounded-sm">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-[11px] tracking-wider uppercase">
               <tr>
                 <th className="py-2 px-3">Ingredient</th>
                 <th className="py-2 px-3">Category</th>
+                <th className="py-2 px-3 text-center">Min–Max (%)</th>
                 <th className="py-2 px-3 text-center w-32">Mix (kg / 100 kg)</th>
                 <th className="py-2 px-3 text-right">Cost/kg</th>
                 <th className="py-2 px-3 text-right">
@@ -1006,7 +1136,7 @@ export default function RationPlanner() {
             <tbody className="divide-y divide-slate-100">
               {selectedIngredients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={10} className="px-4 py-6 text-center text-slate-500">
                     No ingredients added yet. Select an ingredient from the dropdown above.
                   </td>
                 </tr>
@@ -1015,6 +1145,31 @@ export default function RationPlanner() {
                   <tr key={item._id || index} className="hover:bg-slate-50/80">
                     <td className="py-2 px-3 font-bold text-slate-900">{item.name}</td>
                     <td className="py-2 px-3 text-slate-500 text-[11px]">{item.category}</td>
+                    <td className="py-2 px-3 text-center">
+                      <div className="inline-flex items-center gap-1 font-mono text-[11px]">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="100"
+                          value={item.minPct ?? 0}
+                          onChange={(e) => handleUpdateInclusionLimit(index, 'minPct', e.target.value)}
+                          className="w-12 px-1 py-0.5 text-center border border-slate-200 rounded-sm bg-slate-50"
+                          title="Minimum inclusion %"
+                        />
+                        <span className="text-slate-400">–</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="100"
+                          value={item.maxPct ?? 100}
+                          onChange={(e) => handleUpdateInclusionLimit(index, 'maxPct', e.target.value)}
+                          className="w-12 px-1 py-0.5 text-center border border-slate-200 rounded-sm bg-slate-50"
+                          title="Maximum inclusion %"
+                        />
+                      </div>
+                    </td>
                     <td className="py-2 px-3 text-center">
                       <input
                         type="number"
@@ -1063,7 +1218,7 @@ export default function RationPlanner() {
             {selectedIngredients.length > 0 && (
               <tfoot className="bg-slate-50 font-mono font-bold border-t border-slate-200 text-slate-900">
                 <tr>
-                  <td className="py-2.5 px-3 font-sans" colSpan={2}>
+                  <td className="py-2.5 px-3 font-sans" colSpan={3}>
                     Batch Mix Total (Target 100 kg):
                   </td>
                   <td className="py-2.5 px-3 text-center text-emerald-800">
