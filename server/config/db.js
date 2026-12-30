@@ -53,6 +53,17 @@ function getPool() {
   return pool;
 }
 
+async function ensureColumn(p, table, column, definition) {
+  const [cols] = await p.query(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column]
+  );
+  if (cols.length === 0) {
+    await p.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+  }
+}
+
 async function initSchema() {
   if (schemaInitialized) return;
   const p = getPool();
@@ -72,11 +83,7 @@ async function initSchema() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
-  try {
-    await p.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role ENUM('farmer', 'admin') DEFAULT 'farmer'`);
-  } catch (e) {
-    if (e.code !== 'ER_DUP_FIELDNAME') console.warn('Migration note:', e.message);
-  }
+  await ensureColumn(p, 'users', 'role', "ENUM('farmer', 'admin') DEFAULT 'farmer'");
 
   // Ensure admin@gmail.com exists with role='admin' and all other accounts (e.g. Mohammad Rahman) are 'farmer'
   try {
@@ -123,24 +130,17 @@ async function initSchema() {
   `);
 
   // Safe migrations for existing animals table
-  const alterStatements = [
-    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS trackingMode ENUM('individual', 'batch') DEFAULT 'individual'`,
-    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS quantity INT NOT NULL DEFAULT 1`,
-    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS mortalityCount INT NOT NULL DEFAULT 0`,
-    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS ageUnit ENUM('months', 'days', 'weeks') DEFAULT 'months'`,
-    `ALTER TABLE animals ADD COLUMN IF NOT EXISTS ageStartDate DATETIME NULL`,
-    `ALTER TABLE animals MODIFY COLUMN gender VARCHAR(20) DEFAULT 'female'`,
-    `ALTER TABLE animals MODIFY COLUMN stage VARCHAR(50) DEFAULT 'milking'`,
-  ];
-  for (const sql of alterStatements) {
-    try {
-      await p.query(sql);
-    } catch (e) {
-      // Ignore if column already exists on older MySQL without IF NOT EXISTS
-      if (e.code !== 'ER_DUP_FIELDNAME') {
-        console.warn('Migration note:', e.message);
-      }
-    }
+  await ensureColumn(p, 'animals', 'trackingMode', "ENUM('individual', 'batch') DEFAULT 'individual'");
+  await ensureColumn(p, 'animals', 'quantity', 'INT NOT NULL DEFAULT 1');
+  await ensureColumn(p, 'animals', 'mortalityCount', 'INT NOT NULL DEFAULT 0');
+  await ensureColumn(p, 'animals', 'ageUnit', "ENUM('months', 'days', 'weeks') DEFAULT 'months'");
+  await ensureColumn(p, 'animals', 'ageStartDate', 'DATETIME NULL');
+
+  try {
+    await p.query(`ALTER TABLE animals MODIFY COLUMN gender VARCHAR(20) DEFAULT 'female'`);
+    await p.query(`ALTER TABLE animals MODIFY COLUMN stage VARCHAR(50) DEFAULT 'milking'`);
+  } catch (e) {
+    console.warn('Migration note:', e.message);
   }
 
   await p.query(`
@@ -255,11 +255,7 @@ async function initSchema() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
-  try {
-    await p.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS cashboxId INT NULL`);
-  } catch (e) {
-    if (e.code !== 'ER_DUP_FIELDNAME') console.warn('Migration note:', e.message);
-  }
+  await ensureColumn(p, 'transactions', 'cashboxId', 'INT NULL');
 
   await p.query(`
     CREATE TABLE IF NOT EXISTS cashboxes (

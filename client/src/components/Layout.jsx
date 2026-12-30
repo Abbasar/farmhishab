@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Wheat,
@@ -89,29 +89,24 @@ export default function Layout() {
         },
       ],
     },
-    {
-      label: 'Store',
-      items: [
-        {
-          name: 'Package Store (Home)',
-          path: '/home',
-          icon: Store,
-        },
-      ],
-    },
   ];
 
   const SidebarContent = ({ isMobile = false }) => (
     <div className="flex flex-col h-full bg-slate-900 text-slate-300 border-r border-slate-800">
       {/* Sidebar Brand Header */}
       <div className="p-3.5 border-b border-slate-800 bg-slate-950/40 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-sm bg-emerald-600 flex items-center justify-center text-white shrink-0 border border-emerald-500/40">
+        <Link
+          to="/home"
+          onClick={() => setMobileMenuOpen(false)}
+          className="flex items-center gap-2.5 min-w-0 group"
+          title="Go to FarmHishab Home & Package Store"
+        >
+          <div className="w-8 h-8 rounded-sm bg-emerald-600 group-hover:bg-emerald-500 flex items-center justify-center text-white shrink-0 border border-emerald-500/40 transition">
             <Sprout className="w-4 h-4 text-white" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-sm tracking-tight text-white">
+              <span className="font-extrabold text-sm tracking-tight text-white group-hover:text-emerald-300 transition">
                 FarmHishab
               </span>
               <span className="text-[10px] font-mono font-semibold uppercase px-1.5 py-0.2 rounded-sm bg-slate-800 text-emerald-400 border border-slate-700">
@@ -122,7 +117,7 @@ export default function Layout() {
               {activeFarm?.name || user?.farmName || 'Dairy & Livestock ERP'}
             </p>
           </div>
-        </div>
+        </Link>
 
         {isMobile ? (
           <button
