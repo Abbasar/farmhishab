@@ -2,10 +2,6 @@
   "version": 2,
   "builds": [
     {
-      "src": "server/api/index.js",
-      "use": "@vercel/node"
-    },
-    {
       "src": "client/package.json",
       "use": "@vercel/static-build",
       "config": {
@@ -15,15 +11,19 @@
   ],
   "routes": [
     {
-      "src": "/api/(.*)",
-      "dest": "server/api/index.js"
+      "src": "/assets/(.*)",
+      "dest": "/client/assets/$1"
+    },
+    {
+      "src": "/(.*\\.(js|css|svg|png|jpg|jpeg|ico|json|txt|woff2?))$",
+      "dest": "/client/$1"
     },
     {
       "handle": "filesystem"
     },
     {
       "src": "/(.*)",
-      "dest": "client/$1"
+      "dest": "/client/index.html"
     }
   ]
 }
