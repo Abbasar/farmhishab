@@ -420,7 +420,9 @@ export default function Inventory() {
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Cost per kg (৳) *</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Cost per {formData.unit || 'kg'} (৳) *
+              </label>
               <input
                 type="number"
                 step="0.1"
@@ -449,19 +451,28 @@ export default function Inventory() {
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Stock Unit</label>
-              <input
-                type="text"
+              <label className="block font-semibold text-slate-700 mb-1">Stock Unit *</label>
+              <select
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="kg"
                 className="w-full px-3 py-1.5 font-mono"
-              />
+              >
+                <option value="kg">kg (Kilogram)</option>
+                <option value="g">g (Gram)</option>
+                <option value="ton">ton (Metric Ton)</option>
+                <option value="bag">bag (Bag / Sack)</option>
+                <option value="liter">liter (L)</option>
+                <option value="ml">ml (Milliliter)</option>
+                <option value="bottle">bottle (Bottle)</option>
+                <option value="pack">pack (Packet)</option>
+                <option value="bale">bale (Hay / Straw Bale)</option>
+                <option value="pcs">pcs (Pieces)</option>
+              </select>
             </div>
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Min Alert Threshold (kg)
+                Min Alert Threshold ({formData.unit || 'kg'})
               </label>
               <input
                 type="number"
