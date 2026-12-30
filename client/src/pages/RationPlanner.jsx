@@ -23,6 +23,12 @@ export default function RationPlanner() {
   const [milkFatPercentage, setMilkFatPercentage] = useState(4.0);
   const [animalGroup, setAnimalGroup] = useState('High-Yielding Lactating Cows');
 
+  // Editable Animal Requirement fields
+  const [reqDMI, setReqDMI] = useState('14.7');
+  const [reqCP, setReqCP] = useState('13.5');
+  const [reqME, setReqME] = useState('135.0');
+  const [reqMEUnit, setReqMEUnit] = useState('MJ/day'); // 'MJ/day' | 'MJ/kg' | 'kcal/kg'
+
   const [selectedIngredients, setSelectedIngredients] = useState([]);
 
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
@@ -31,6 +37,42 @@ export default function RationPlanner() {
   const [planNotes, setPlanNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState('');
+
+  const computeNrcDefaults = (sp, wt, milk, fat) => {
+    const weight = Number(wt) || 450;
+    const m = Number(milk) || 0;
+    const f = Number(fat) || 4.0;
+    const fcm = m * (0.4 + 0.15 * f);
+
+    if (sp === 'poultry') {
+      return {
+        dmi: Number((weight * 0.08).toFixed(2)) || 0.12,
+        cp: 20.0,
+        me: 2950,
+        meUnit: 'kcal/kg',
+      };
+    }
+
+    let dmi = 0;
+    let cpGrams = 0;
+    let meMJ = 0;
+    if (sp === 'goat' || sp === 'sheep') {
+      dmi = weight * 0.035 + 0.35 * m;
+      cpGrams = weight * 1.5 + 85 * m;
+      meMJ = 0.45 * Math.pow(weight, 0.75) + 4.8 * m;
+    } else {
+      dmi = weight * 0.022 + 0.33 * fcm;
+      cpGrams = weight * 0.9 + 88 * fcm;
+      meMJ = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
+    }
+    const cpPct = dmi > 0 ? (cpGrams / (dmi * 1000)) * 100 : 12;
+    return {
+      dmi: Number(dmi.toFixed(2)),
+      cp: Number(cpPct.toFixed(1)),
+      me: Number(meMJ.toFixed(1)),
+      meUnit: 'MJ/day',
+    };
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -41,7 +83,9 @@ export default function RationPlanner() {
           api.get('/rations'),
         ]);
 
-        if (animalsRes.data.success) setAnimals(animalsRes.data.data);
+        if (animalsRes.data.success) {
+          setAnimals(animalsRes.data.data);
+        }
         if (invRes.data.success) {
           setInventoryItems(invRes.data.data);
           if (invRes.data.data.length > 0) {
@@ -73,55 +117,58 @@ export default function RationPlanner() {
     init();
   }, []);
 
+  const applyNrcToFields = (sp = species, wt = targetWeight, milk = dailyMilkYield, fat = milkFatPercentage) => {
+    const defs = computeNrcDefaults(sp, wt, milk, fat);
+    setReqDMI(String(defs.dmi));
+    setReqCP(String(defs.cp));
+    setReqME(String(defs.me));
+    setReqMEUnit(defs.meUnit);
+  };
+
   const handleAnimalSelect = (id) => {
     setSelectedAnimalId(id);
-    if (!id) return;
+    if (!id) {
+      applyNrcToFields(species, targetWeight, dailyMilkYield, milkFatPercentage);
+      return;
+    }
     const animal = animals.find((a) => a._id === id);
     if (animal) {
-      setSpecies(animal.species);
-      setTargetWeight(animal.weight || 450);
+      const sp = animal.species || 'cow';
+      const wt = animal.weight || (sp === 'poultry' ? 1.5 : 450);
       const latestMilk = animal.milkProduction?.[0];
-      if (latestMilk) {
-        setDailyMilkYield(latestMilk.totalYield || 0);
-        setMilkFatPercentage(latestMilk.fatPercentage || 4.0);
-      } else {
-        setDailyMilkYield(0);
-      }
+      const milk = latestMilk ? latestMilk.totalYield || 0 : 0;
+      const fat = latestMilk ? latestMilk.fatPercentage || 4.0 : 4.0;
+
+      setSpecies(sp);
+      setTargetWeight(wt);
+      setDailyMilkYield(milk);
+      setMilkFatPercentage(fat);
       setAnimalGroup(`${animal.tagId} (${animal.name || animal.breed})`);
       setPlanName(`Custom Ration for ${animal.tagId}`);
+      applyNrcToFields(sp, wt, milk, fat);
     }
   };
 
   const requirements = useMemo(() => {
-    const weight = Number(targetWeight) || 450;
-    const milk = Number(dailyMilkYield) || 0;
-    const fat = Number(milkFatPercentage) || 4.0;
-    const fcm = milk * (0.4 + 0.15 * fat);
-
-    let requiredDMI = 0;
-    let requiredCPGrams = 0;
-    let requiredMEMJ = 0;
-
-    if (species === 'goat' || species === 'sheep') {
-      requiredDMI = weight * 0.035 + 0.35 * milk;
-      requiredCPGrams = weight * 1.5 + 85 * milk;
-      requiredMEMJ = 0.45 * Math.pow(weight, 0.75) + 4.8 * milk;
-    } else {
-      requiredDMI = weight * 0.022 + 0.33 * fcm;
-      requiredCPGrams = weight * 0.9 + 88 * fcm;
-      requiredMEMJ = 0.55 * Math.pow(weight, 0.75) + 5.1 * fcm;
-    }
-
-    const requiredCPPercentage =
-      requiredDMI > 0 ? (requiredCPGrams / (requiredDMI * 1000)) * 100 : 0;
+    const dmiVal = Math.max(0, Number(reqDMI) || 0);
+    const cpPctVal = Math.max(0, Number(reqCP) || 0);
+    const meVal = Math.max(0, Number(reqME) || 0);
+    const cpGrams = Math.round(dmiVal * 1000 * (cpPctVal / 100));
 
     return {
-      dmi: Number(requiredDMI.toFixed(2)),
-      cpGrams: Math.round(requiredCPGrams),
-      cpPercentage: Number(requiredCPPercentage.toFixed(1)),
-      meMJ: Number(requiredMEMJ.toFixed(1)),
+      dmi: dmiVal,
+      cpGrams,
+      cpPercentage: cpPctVal,
+      meRaw: meVal,
+      meUnit: reqMEUnit,
+      meMJ:
+        reqMEUnit === 'MJ/day'
+          ? meVal
+          : reqMEUnit === 'MJ/kg'
+          ? Number((meVal * dmiVal).toFixed(1))
+          : Number((meVal * 0.004184 * dmiVal).toFixed(1)),
     };
-  }, [species, targetWeight, dailyMilkYield, milkFatPercentage]);
+  }, [reqDMI, reqCP, reqME, reqMEUnit]);
 
   const formulatedTotals = useMemo(() => {
     let freshKg = 0;
@@ -162,6 +209,7 @@ export default function RationPlanner() {
       totalDM > 0 ? Number(((totalCPKg / totalDM) * 100).toFixed(2)) : 0;
     const energyDensityME =
       totalDM > 0 ? Number((totalEnergyMJ / totalDM).toFixed(2)) : 0;
+    const energyDensityKcal = Math.round(energyDensityME * 239.006);
     const costPerLiter =
       dailyMilkYield > 0 ? Number((totalCost / dailyMilkYield).toFixed(2)) : 0;
 
@@ -173,14 +221,25 @@ export default function RationPlanner() {
       crudeProteinPercentage,
       totalEnergyMJ: Number(totalEnergyMJ.toFixed(1)),
       energyDensityME,
+      energyDensityKcal,
       totalCost: Number(totalCost.toFixed(2)),
       costPerLiter,
     };
   }, [selectedIngredients, dailyMilkYield]);
 
   const dmiRatio = requirements.dmi > 0 ? (formulatedTotals.totalDM / requirements.dmi) * 100 : 100;
-  const cpRatio = requirements.cpGrams > 0 ? (formulatedTotals.totalCPGrams / requirements.cpGrams) * 100 : 100;
-  const meRatio = requirements.meMJ > 0 ? (formulatedTotals.totalEnergyMJ / requirements.meMJ) * 100 : 100;
+  const cpRatio =
+    requirements.cpPercentage > 0
+      ? (formulatedTotals.crudeProteinPercentage / requirements.cpPercentage) * 100
+      : 100;
+  const meRatio =
+    requirements.meRaw > 0
+      ? reqMEUnit === 'MJ/day'
+        ? (formulatedTotals.totalEnergyMJ / requirements.meRaw) * 100
+        : reqMEUnit === 'MJ/kg'
+        ? (formulatedTotals.energyDensityME / requirements.meRaw) * 100
+        : (formulatedTotals.energyDensityKcal / requirements.meRaw) * 100
+      : 100;
 
   const getAdequacyBadge = (ratio) => {
     if (ratio < 95) {
@@ -347,118 +406,173 @@ export default function RationPlanner() {
         </div>
       </div>
 
-      {/* Step 1: Animal Specifications */}
+      {/* Step 1: Animal Specifications & Editable Requirements */}
       <div className="bg-white rounded-sm border border-slate-200 p-4 shadow-xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
           <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2">
             <Activity className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Step 1: Animal Target &amp; Nutritional Requirements</span>
+            <span>Step 1: Registered Animal &amp; Nutritional Requirements</span>
           </h2>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono uppercase text-slate-500">Herd Animal:</span>
+          <button
+            type="button"
+            onClick={() => applyNrcToFields()}
+            className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-sm bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer self-start sm:self-auto"
+          >
+            ↻ Auto-Fill NRC Values
+          </button>
+        </div>
+
+        {/* Registered Animal Dropdown + Specs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <div className="sm:col-span-2">
+            <label className="block font-semibold text-slate-700 mb-1">
+              Registered Animal / Batch ({animals.length})
+            </label>
             <select
               value={selectedAnimalId}
               onChange={(e) => handleAnimalSelect(e.target.value)}
-              className="text-xs px-2.5 py-1 font-medium"
+              className="w-full px-2.5 py-1.5 font-medium"
             >
-              <option value="">-- Manual Target --</option>
-              {animals.map((a) => (
-                <option key={a._id} value={a._id}>
-                  {a.tagId} - {a.name || a.breed} ({a.weight}kg)
-                </option>
-              ))}
+              <option value="">-- Custom / Manual Target --</option>
+              {animals.map((a) => {
+                const isBatch = a.trackingMode === 'batch' || a.species === 'poultry';
+                const live = Math.max(0, (a.quantity || 1) - (a.mortalityCount || 0));
+                return (
+                  <option key={a._id} value={a._id}>
+                    {a.tagId} — {a.name || a.breed || a.species} [
+                    {a.species.toUpperCase()}
+                    {isBatch ? ` • ${live} birds` : ''} • {a.weight}kg]
+                  </option>
+                );
+              })}
             </select>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Species</label>
             <select
               value={species}
-              onChange={(e) => setSpecies(e.target.value)}
+              onChange={(e) => {
+                const sp = e.target.value;
+                setSpecies(sp);
+                applyNrcToFields(sp, targetWeight, dailyMilkYield, milkFatPercentage);
+              }}
               className="w-full px-2.5 py-1.5 font-medium"
             >
               <option value="cow">Dairy Cow / Cattle</option>
               <option value="goat">Dairy Goat</option>
               <option value="buffalo">Buffalo</option>
               <option value="sheep">Sheep</option>
+              <option value="poultry">Poultry (Batch)</option>
             </select>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">Body Weight (kg)</label>
+            <label className="block font-semibold text-slate-600 mb-1">
+              {species === 'poultry' ? 'Avg Bird Wt (kg)' : 'Body Weight (kg)'}
+            </label>
             <input
               type="number"
-              min="10"
+              step="0.1"
+              min="0.1"
               value={targetWeight}
-              onChange={(e) => setTargetWeight(Number(e.target.value))}
+              onChange={(e) => {
+                const wt = Number(e.target.value);
+                setTargetWeight(wt);
+                applyNrcToFields(species, wt, dailyMilkYield, milkFatPercentage);
+              }}
               className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">Daily Milk Yield (L)</label>
+            <label className="block font-semibold text-slate-600 mb-1">
+              {species === 'poultry' ? 'Milk / Egg Ref' : 'Daily Milk (L)'}
+            </label>
             <input
               type="number"
               step="0.5"
               min="0"
               value={dailyMilkYield}
-              onChange={(e) => setDailyMilkYield(Number(e.target.value))}
-              className="w-full px-2.5 py-1.5 font-mono font-semibold"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Milk Fat %</label>
-            <input
-              type="number"
-              step="0.1"
-              min="2"
-              max="10"
-              value={milkFatPercentage}
-              onChange={(e) => setMilkFatPercentage(Number(e.target.value))}
+              onChange={(e) => {
+                const m = Number(e.target.value);
+                setDailyMilkYield(m);
+                applyNrcToFields(species, targetWeight, m, milkFatPercentage);
+              }}
               className="w-full px-2.5 py-1.5 font-mono font-semibold"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-          <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 text-xs">
-            <span className="text-[10px] font-mono uppercase text-slate-500 block">
-              Required Dry Matter (DMI)
-            </span>
-            <span className="text-lg font-mono font-black text-slate-900">
-              {requirements.dmi} kg DM/d
-            </span>
-            <span className="text-[11px] font-mono text-slate-500 block">
-              ~{((requirements.dmi / targetWeight) * 100).toFixed(1)}% BW
-            </span>
-          </div>
+        {/* Editable Target Requirement Inputs (DMI, CP, ME) */}
+        <div className="pt-2 border-t border-slate-100">
+          <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Animal Requirement Inputs (Enter Target DMI, CP &amp; ME)
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 text-xs">
+              <label className="text-[10px] font-mono uppercase text-slate-600 font-bold block mb-1">
+                Required Dry Matter (DMI kg/day)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={reqDMI}
+                onChange={(e) => setReqDMI(e.target.value)}
+                className="w-full px-2.5 py-1.5 font-mono font-bold text-slate-900"
+              />
+              <span className="text-[10px] font-mono text-slate-500 block mt-1">
+                ~{targetWeight > 0 ? ((Number(reqDMI) / targetWeight) * 100).toFixed(1) : 0}% of body weight
+              </span>
+            </div>
 
-          <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
-            <span className="text-[10px] font-mono uppercase text-emerald-700 block">
-              Required Crude Protein (CP)
-            </span>
-            <span className="text-lg font-mono font-black text-emerald-900">
-              {requirements.cpPercentage}% ({requirements.cpGrams}g)
-            </span>
-            <span className="text-[11px] font-mono text-emerald-700 block">
-              Maint + {dailyMilkYield}L Milk
-            </span>
-          </div>
+            <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
+              <label className="text-[10px] font-mono uppercase text-emerald-800 font-bold block mb-1">
+                Required Crude Protein (CP %)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                value={reqCP}
+                onChange={(e) => setReqCP(e.target.value)}
+                className="w-full px-2.5 py-1.5 font-mono font-bold text-emerald-900"
+              />
+              <span className="text-[10px] font-mono text-emerald-700 block mt-1">
+                ≈ {requirements.cpGrams}g CP/day at {reqDMI || 0} kg DMI
+              </span>
+            </div>
 
-          <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
-            <span className="text-[10px] font-mono uppercase text-sky-700 block">
-              Required Energy (ME)
-            </span>
-            <span className="text-lg font-mono font-black text-sky-900">
-              {requirements.meMJ} MJ ME
-            </span>
-            <span className="text-[11px] font-mono text-sky-700 block">
-              Metabolizable energy target
-            </span>
+            <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
+              <label className="text-[10px] font-mono uppercase text-sky-800 font-bold block mb-1">
+                Required Energy (ME)
+              </label>
+              <div className="flex items-stretch">
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={reqME}
+                  onChange={(e) => setReqME(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono font-bold text-sky-900 rounded-r-none border-r-0"
+                />
+                <select
+                  value={reqMEUnit}
+                  onChange={(e) => setReqMEUnit(e.target.value)}
+                  className="px-2 py-1.5 font-mono text-xs bg-white rounded-l-none shrink-0"
+                >
+                  <option value="MJ/day">MJ/day</option>
+                  <option value="MJ/kg">MJ/kg</option>
+                  <option value="kcal/kg">kcal/kg</option>
+                </select>
+              </div>
+              <span className="text-[10px] font-mono text-sky-700 block mt-1">
+                ≈ {requirements.meMJ} MJ total daily ME
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -658,12 +772,18 @@ export default function RationPlanner() {
             <div className="flex items-baseline justify-between text-xs">
               <span className="text-slate-500">Formulated:</span>
               <span className="font-mono font-extrabold text-base text-sky-700">
-                {formulatedTotals.totalEnergyMJ} MJ
+                {reqMEUnit === 'MJ/day'
+                  ? `${formulatedTotals.totalEnergyMJ} MJ`
+                  : reqMEUnit === 'MJ/kg'
+                  ? `${formulatedTotals.energyDensityME} MJ/kg`
+                  : `${formulatedTotals.energyDensityKcal} kcal/kg`}
               </span>
             </div>
             <div className="flex items-baseline justify-between text-xs text-slate-500">
               <span>Required:</span>
-              <span className="font-mono font-semibold">{requirements.meMJ} MJ</span>
+              <span className="font-mono font-semibold">
+                {requirements.meRaw} {reqMEUnit === 'MJ/day' ? 'MJ' : reqMEUnit}
+              </span>
             </div>
             <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
               <div
