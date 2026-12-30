@@ -46,6 +46,12 @@ exports.ensureDefaultCashbox = ensureDefaultCashbox;
 // @access  Private
 exports.getCashboxes = async (req, res, next) => {
   try {
+    if (req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot access farmer cashboxes. Sign up separately as a farmer.',
+      });
+    }
     const pool = getPool();
     const rows = await ensureDefaultCashbox(pool, req.user.id);
     res.status(200).json({

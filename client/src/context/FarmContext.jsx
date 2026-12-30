@@ -7,7 +7,7 @@ const FarmContext = createContext();
 export const useFarm = () => useContext(FarmContext);
 
 export function FarmProvider({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [farms, setFarms] = useState([]);
   const [activeFarmId, setActiveFarmId] = useState(
     () => localStorage.getItem('farmhishab_active_farm_id') || ''
@@ -15,7 +15,7 @@ export function FarmProvider({ children }) {
   const [loadingFarms, setLoadingFarms] = useState(false);
 
   const refreshFarms = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || user?.role === 'admin') {
       setFarms([]);
       return;
     }

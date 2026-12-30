@@ -104,6 +104,8 @@ async function initSchema() {
       await p.query("UPDATE users SET role = 'admin' WHERE email = 'admin@gmail.com'");
     }
     await p.query("UPDATE users SET role = 'farmer' WHERE email != 'admin@gmail.com' AND role = 'admin'");
+    await p.query("DELETE f FROM farms f INNER JOIN users u ON f.ownerId = u.id WHERE u.email = 'admin@gmail.com'");
+    await p.query("DELETE c FROM cashboxes c INNER JOIN users u ON c.ownerId = u.id WHERE u.email = 'admin@gmail.com'");
   } catch (e) {
     console.warn('Admin seed note:', e.message);
   }

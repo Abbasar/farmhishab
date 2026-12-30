@@ -199,10 +199,10 @@ export default function Home() {
             {isAuthenticated ? (
               <>
                 <button
-                  onClick={() => navigate('/dashboard')}
+                  onClick={() => navigate(user?.role === 'admin' ? '/admin' : '/dashboard')}
                   className="px-3.5 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer inline-flex items-center gap-1"
                 >
-                  <span>Open Dashboard</span>
+                  <span>{user?.role === 'admin' ? 'Open Admin HQ' : 'Open Dashboard'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </>

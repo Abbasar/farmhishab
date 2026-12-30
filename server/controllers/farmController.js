@@ -47,6 +47,12 @@ async function ensurePrimaryFarm(pool, ownerId) {
 
 exports.getFarms = async (req, res, next) => {
   try {
+    if (req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot access farmer workspaces. Sign up separately as a farmer.',
+      });
+    }
     const pool = getPool();
     const rows = await ensurePrimaryFarm(pool, req.user.id);
     const farms = rows.map(formatFarm);
