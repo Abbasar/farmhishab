@@ -16,6 +16,7 @@ import {
 import api from '../api/axios';
 import Badge from '../components/Badge';
 import Modal from '../components/Modal';
+import { useFarm } from '../context/FarmContext';
 
 const PANEL_TITLES = {
   cow: { title: 'Dairy & Cattle Panel', sub: 'Dedicated cow, calf, heifer & milk yield management' },
@@ -27,15 +28,20 @@ const PANEL_TITLES = {
 
 export default function Animals() {
   const { speciesType } = useParams();
+  const { activeFarm } = useFarm();
+  const effectiveSpecies =
+    speciesType ||
+    (activeFarm?.farmType && activeFarm.farmType !== 'mixed' ? activeFarm.farmType : null);
+
   const [animals, setAnimals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [speciesFilter, setSpeciesFilter] = useState(speciesType || 'all');
+  const [speciesFilter, setSpeciesFilter] = useState(effectiveSpecies || 'all');
   const [healthFilter, setHealthFilter] = useState('all');
 
   useEffect(() => {
-    setSpeciesFilter(speciesType || 'all');
-  }, [speciesType]);
+    setSpeciesFilter(effectiveSpecies || 'all');
+  }, [effectiveSpecies]);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -154,7 +160,7 @@ export default function Animals() {
       });
     } else {
       setSelectedAnimal(null);
-      const sp = speciesType || 'cow';
+      const sp = effectiveSpecies || 'cow';
       const isPoul = sp === 'poultry';
       setFormData({
         ...initialForm,
@@ -384,7 +390,7 @@ export default function Animals() {
   };
 
   const isPoultryForm = formData.species === 'poultry';
-  const panelMeta = speciesType ? PANEL_TITLES[speciesType] : null;
+  const panelMeta = effectiveSpecies ? PANEL_TITLES[effectiveSpecies] : null;
 
   return (
     <div className="space-y-4">
@@ -410,10 +416,10 @@ export default function Animals() {
         >
           <Plus className="w-3.5 h-3.5" />
           <span>
-            {speciesType === 'poultry'
+            {effectiveSpecies === 'poultry'
               ? 'Register Poultry Batch'
-              : speciesType
-              ? `Register ${speciesType.charAt(0).toUpperCase() + speciesType.slice(1)}`
+              : effectiveSpecies
+              ? `Register ${effectiveSpecies.charAt(0).toUpperCase() + effectiveSpecies.slice(1)}`
               : 'Register Animal / Batch'}
           </span>
         </button>

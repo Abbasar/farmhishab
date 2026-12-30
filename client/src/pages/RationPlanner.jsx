@@ -16,6 +16,7 @@ import {
 import api from '../api/axios';
 import Modal from '../components/Modal';
 import { optimizePoultryRation, getDefaultInclusionLimits } from '../utils/rationOptimizer';
+import { useFarm } from '../context/FarmContext';
 
 const FEED_STAGES = {
   cow: [
@@ -59,6 +60,7 @@ const FEED_STAGES = {
 };
 
 export default function RationPlanner() {
+  const { activeFarm } = useFarm();
   const [animals, setAnimals] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [savedRations, setSavedRations] = useState([]);
@@ -277,6 +279,20 @@ export default function RationPlanner() {
     if (defs.salt !== undefined) setReqSalt(String(defs.salt));
     setDailyFedKg(sp === 'poultry' ? '0.12' : String(Number((defs.dmi * 1.15).toFixed(1))));
   };
+
+  useEffect(() => {
+    const ft = activeFarm?.farmType;
+    if (!ft || ft === 'mixed') return;
+    const defStage = getDefaultStageForSpecies(ft);
+    const defWt = ft === 'poultry' ? 1.5 : ft === 'goat' || ft === 'sheep' ? 30 : 450;
+    const defMilk = ft === 'poultry' ? 0 : ft === 'goat' || ft === 'sheep' ? 1.5 : 15;
+    setSelectedAnimalId('');
+    setSpecies(ft);
+    setFeedStage(defStage);
+    setTargetWeight(defWt);
+    setDailyMilkYield(defMilk);
+    applyNrcToFields(ft, defStage, defWt, defMilk, milkFatPercentage);
+  }, [activeFarm?.id, activeFarm?.farmType]);
 
   const handleAnimalSelect = (id) => {
     setSelectedAnimalId(id);

@@ -13,6 +13,7 @@ import {
 import api from '../api/axios';
 import Modal from '../components/Modal';
 import MetricCard from '../components/MetricCard';
+import { useFarm } from '../context/FarmContext';
 
 const PACKAGES = {
   cow: {
@@ -55,6 +56,7 @@ const PACKAGES = {
 
 export default function FarmsPackages() {
   const navigate = useNavigate();
+  const { selectFarm, refreshFarms } = useFarm();
   const [farms, setFarms] = useState([]);
   const [totalMonthlyBilling, setTotalMonthlyBilling] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -130,6 +132,7 @@ export default function FarmsPackages() {
       }
       setIsModalOpen(false);
       fetchFarms();
+      refreshFarms();
     } catch (err) {
       setFormError(err.response?.data?.message || 'Failed to save farm package');
     } finally {
@@ -142,6 +145,7 @@ export default function FarmsPackages() {
     try {
       await api.delete(`/farms/${farm._id}`);
       fetchFarms();
+      refreshFarms();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to remove farm');
     }

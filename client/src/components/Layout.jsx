@@ -15,12 +15,16 @@ import {
   PanelLeftOpen,
   Wallet,
   Package,
-  Egg,
+  ShieldCheck,
+  Store,
+  Building2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useFarm } from '../context/FarmContext';
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { farms, activeFarm, activeFarmId, selectFarm } = useFarm();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -36,42 +40,15 @@ export default function Layout() {
       items: [
         {
           name: 'Farm Dashboard',
-          path: '/',
+          path: '/dashboard',
           icon: LayoutDashboard,
         },
         {
-          name: 'All Livestock',
+          name:
+            activeFarm?.farmType && activeFarm.farmType !== 'mixed'
+              ? `${activeFarm.farmType.charAt(0).toUpperCase() + activeFarm.farmType.slice(1)} Registry`
+              : 'Livestock & Poultry',
           path: '/animals',
-          icon: Activity,
-        },
-      ],
-    },
-    {
-      label: 'Animal Panels',
-      items: [
-        {
-          name: 'Dairy / Cattle Panel',
-          path: '/panel/cow',
-          icon: Activity,
-        },
-        {
-          name: 'Poultry Flock Panel',
-          path: '/panel/poultry',
-          icon: Egg,
-        },
-        {
-          name: 'Goat Farm Panel',
-          path: '/panel/goat',
-          icon: Activity,
-        },
-        {
-          name: 'Sheep Farm Panel',
-          path: '/panel/sheep',
-          icon: Activity,
-        },
-        {
-          name: 'Buffalo Panel',
-          path: '/panel/buffalo',
           icon: Activity,
         },
       ],
@@ -88,7 +65,7 @@ export default function Layout() {
           name: 'Ration Formulation',
           path: '/ration-planner',
           icon: Scale,
-          badge: 'NRC',
+          badge: activeFarm?.farmType === 'poultry' ? 'LP' : 'NRC',
         },
       ],
     },
@@ -112,6 +89,21 @@ export default function Layout() {
         },
       ],
     },
+    {
+      label: 'Store & Business',
+      items: [
+        {
+          name: 'Package Store (Home)',
+          path: '/home',
+          icon: Store,
+        },
+        {
+          name: 'Admin Business Panel',
+          path: '/admin',
+          icon: ShieldCheck,
+        },
+      ],
+    },
   ];
 
   const SidebarContent = ({ isMobile = false }) => (
@@ -132,7 +124,7 @@ export default function Layout() {
               </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate">
-              {user?.farmName || 'Dairy & Livestock ERP'}
+              {activeFarm?.name || user?.farmName || 'Dairy & Livestock ERP'}
             </p>
           </div>
         </div>
@@ -155,6 +147,32 @@ export default function Layout() {
           </button>
         )}
       </div>
+
+      {/* Active Farm / Animal Switcher Dropdown */}
+      {farms.length > 0 && (
+        <div className="px-3 py-2.5 border-b border-slate-800 bg-slate-950/30 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase text-slate-400">
+            <span className="flex items-center gap-1">
+              <Building2 className="w-3 h-3 text-emerald-400" />
+              <span>Active Farm Panel</span>
+            </span>
+            <span className="text-emerald-400 font-bold">
+              {activeFarm?.farmType?.toUpperCase() || 'COW'}
+            </span>
+          </div>
+          <select
+            value={activeFarmId}
+            onChange={(e) => selectFarm(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-sm bg-slate-800 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-emerald-500 cursor-pointer"
+          >
+            {farms.map((f) => (
+              <option key={f._id} value={f._id}>
+                {f.name} ({f.farmType.toUpperCase()})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Navigation Groups */}
       <nav className="flex-1 py-3 px-2.5 space-y-4 overflow-y-auto">

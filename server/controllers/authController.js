@@ -33,9 +33,16 @@ exports.register = async (req, res, next) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    const [countRows] = await pool.query('SELECT COUNT(*) AS cnt FROM users');
+    const isFirstOrOwner =
+      Number(countRows[0]?.cnt || 0) === 0 ||
+      cleanEmail === 'abshihab333@gmail.com' ||
+      cleanEmail === 'admin@farmhishab.com';
+    const userRole = isFirstOrOwner ? 'admin' : 'farmer';
+
     const [result] = await pool.query(
-      'INSERT INTO users (name, farmName, email, password, phone, address) VALUES (?, ?, ?, ?, ?, ?)',
-      [name.trim(), farmName.trim(), cleanEmail, hashedPassword, phone || '', address || '']
+      'INSERT INTO users (name, farmName, email, password, phone, address, role) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [name.trim(), farmName.trim(), cleanEmail, hashedPassword, phone || '', address || '', userRole]
     );
 
     const userId = result.insertId;
@@ -51,6 +58,7 @@ exports.register = async (req, res, next) => {
         email: cleanEmail,
         phone: phone || '',
         address: address || '',
+        role: userRole,
       },
     });
   } catch (error) {
@@ -75,7 +83,7 @@ exports.login = async (req, res, next) => {
     const cleanEmail = email.trim().toLowerCase();
 
     const [rows] = await pool.query(
-      'SELECT id, name, farmName, email, password, phone, address FROM users WHERE email = ?',
+      'SELECT id, name, farmName, email, password, phone, address, role FROM users WHERE email = ?',
       [cleanEmail]
     );
 
@@ -107,6 +115,7 @@ exports.login = async (req, res, next) => {
         email: user.email,
         phone: user.phone,
         address: user.address,
+        role: user.role || 'farmer',
       },
     });
   } catch (error) {

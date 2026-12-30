@@ -24,7 +24,7 @@ const protect = async (req, res, next) => {
 
     const pool = getPool();
     const [rows] = await pool.query(
-      'SELECT id, name, farmName, email, phone, address, createdAt, updatedAt FROM users WHERE id = ?',
+      'SELECT id, name, farmName, email, phone, address, role, createdAt, updatedAt FROM users WHERE id = ?',
       [decoded.id]
     );
 

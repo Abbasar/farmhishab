@@ -65,10 +65,17 @@ async function initSchema() {
       password VARCHAR(255) NOT NULL,
       phone VARCHAR(50) DEFAULT '',
       address VARCHAR(255) DEFAULT '',
+      role ENUM('farmer', 'admin') DEFAULT 'farmer',
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
+
+  try {
+    await p.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role ENUM('farmer', 'admin') DEFAULT 'farmer'`);
+  } catch (e) {
+    if (e.code !== 'ER_DUP_FIELDNAME') console.warn('Migration note:', e.message);
+  }
 
   await p.query(`
     CREATE TABLE IF NOT EXISTS animals (
@@ -264,6 +271,27 @@ async function initSchema() {
       createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (ownerId) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS package_orders (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      userId INT NULL,
+      buyerName VARCHAR(150) NOT NULL,
+      buyerEmail VARCHAR(190) NOT NULL,
+      buyerPhone VARCHAR(50) DEFAULT '',
+      farmName VARCHAR(180) NOT NULL,
+      farmType ENUM('cow', 'buffalo', 'goat', 'sheep', 'poultry', 'mixed') DEFAULT 'cow',
+      packagePlan VARCHAR(80) NOT NULL,
+      monthlyFee DECIMAL(10,2) NOT NULL DEFAULT 499,
+      paymentMethod VARCHAR(50) DEFAULT 'bkash',
+      transactionId VARCHAR(120) DEFAULT '',
+      status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
+      notes TEXT,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
