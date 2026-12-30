@@ -33,7 +33,11 @@ export default function Login() {
       await demoLogin();
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.message || 'Demo login failed');
+      const target = `${err.config?.baseURL || ''}${err.config?.url || ''}`;
+      setError(
+        err.response?.data?.message ||
+          `Demo login failed: ${err.message}${target ? ` (${target})` : ''}`
+      );
     } finally {
       setLoading(false);
     }
