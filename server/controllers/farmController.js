@@ -19,6 +19,7 @@ function formatFarm(row) {
     packagePlan: row.packagePlan,
     packageStatus: row.packageStatus,
     monthlyFee: Number(row.monthlyFee) || 0,
+    expiresAt: row.expiresAt || null,
     location: row.location || '',
     isActive: Boolean(row.isActive),
     createdAt: row.createdAt,
@@ -26,21 +27,40 @@ function formatFarm(row) {
   };
 }
 
+async function backfillNullFarmIds(pool, ownerId, primaryFarmId) {
+  const tables = ['animals', 'inventories', 'ration_plans', 'transactions', 'cashboxes'];
+  for (const tbl of tables) {
+    try {
+      await pool.query(
+        `UPDATE \`${tbl}\` SET farmId = ? WHERE ownerId = ? AND farmId IS NULL`,
+        [primaryFarmId, ownerId]
+      );
+    } catch (e) {
+      // ignore if table/column not ready
+    }
+  }
+}
+
 async function ensurePrimaryFarm(pool, ownerId) {
   const [rows] = await pool.query(
     'SELECT * FROM farms WHERE ownerId = ? ORDER BY id ASC',
     [ownerId]
   );
-  if (rows.length > 0) return rows;
+  if (rows.length > 0) {
+    await backfillNullFarmIds(pool, ownerId, rows[0].id);
+    return rows;
+  }
 
   const [users] = await pool.query('SELECT farmName FROM users WHERE id = ?', [ownerId]);
   const farmName = users[0]?.farmName || 'My Primary Farm';
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   const [res] = await pool.query(
-    `INSERT INTO farms (ownerId, name, farmType, packagePlan, packageStatus, monthlyFee, location, isActive)
-     VALUES (?, ?, 'cow', 'dairy_pro', 'active', 499, '', 1)`,
-    [ownerId, farmName]
+    `INSERT INTO farms (ownerId, name, farmType, packagePlan, packageStatus, monthlyFee, expiresAt, location, isActive)
+     VALUES (?, ?, 'cow', 'dairy_pro', 'active', 499, ?, '', 1)`,
+    [ownerId, farmName, expiresAt]
   );
+  await backfillNullFarmIds(pool, ownerId, res.insertId);
   const [created] = await pool.query('SELECT * FROM farms WHERE id = ?', [res.insertId]);
   return created;
 }
@@ -84,16 +104,18 @@ exports.createFarm = async (req, res, next) => {
 
     const type = farmType || 'cow';
     const pkg = PACKAGE_CATALOG[type] || PACKAGE_CATALOG.cow;
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     const [result] = await pool.query(
-      `INSERT INTO farms (ownerId, name, farmType, packagePlan, packageStatus, monthlyFee, location, isActive)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, 1)`,
+      `INSERT INTO farms (ownerId, name, farmType, packagePlan, packageStatus, monthlyFee, expiresAt, location, isActive)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 1)`,
       [
         req.user.id,
         name.trim(),
         type,
         packagePlan || pkg.id,
         pkg.monthlyFee,
+        expiresAt,
         location || '',
       ]
     );

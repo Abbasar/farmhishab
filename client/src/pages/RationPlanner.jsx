@@ -12,6 +12,7 @@ import {
   Info,
   X,
   Edit2,
+  Printer,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
@@ -1075,6 +1076,16 @@ export default function RationPlanner() {
                 Normalize to 100 kg
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[11px] font-semibold transition cursor-pointer"
+              title="Print or save Ration Mixing Sheet as PDF"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-600" />
+              <span>Print / PDF</span>
+            </button>
 
             <select
               onChange={(e) => {

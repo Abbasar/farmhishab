@@ -11,6 +11,7 @@ import {
   Calendar,
   AlertCircle,
   ReceiptText,
+  Printer,
 } from 'lucide-react';
 import api from '../api/axios';
 import Badge from '../components/Badge';
@@ -153,13 +154,23 @@ export default function Ledger() {
           </p>
         </div>
 
-        <button
-          onClick={() => handleOpenAdd()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Log New Transaction</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto no-print">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 transition cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-600" />
+            <span>Print / PDF</span>
+          </button>
+          <button
+            onClick={() => handleOpenAdd()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs border border-emerald-600 transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Log New Transaction</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Cards */}

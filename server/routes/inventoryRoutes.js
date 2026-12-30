@@ -8,9 +8,10 @@ const {
   deleteInventory,
   adjustStock,
 } = require('../controllers/inventoryController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireActiveSubscription } = require('../middleware/authMiddleware');
 
-router.use(protect); // Protect all inventory routes
+router.use(protect);
+router.use(requireActiveSubscription);
 
 router.route('/').get(getInventory).post(createInventory);
 

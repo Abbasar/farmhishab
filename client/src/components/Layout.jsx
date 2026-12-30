@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Wheat,
@@ -15,19 +15,32 @@ import {
   PanelLeftOpen,
   Wallet,
   Package,
+  Shield,
   ShieldCheck,
   Store,
   Building2,
+  Globe,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFarm } from '../context/FarmContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const { farms, activeFarm, activeFarmId, selectFarm } = useFarm();
+  const { lang, toggleLang, t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+
+  const isExpired =
+    activeFarm &&
+    (activeFarm.packageStatus === 'expired' ||
+      (activeFarm.expiresAt && new Date(activeFarm.expiresAt) < new Date()));
+  const isBypassRoute =
+    location.pathname.startsWith('/farms') || location.pathname.startsWith('/settings');
 
   const handleLogout = () => {
     logout();
@@ -36,10 +49,10 @@ export default function Layout() {
 
   const navGroups = [
     {
-      label: 'Operations',
+      label: t('operations'),
       items: [
         {
-          name: 'Farm Dashboard',
+          name: t('farmDashboard'),
           path: '/dashboard',
           icon: LayoutDashboard,
         },
@@ -47,22 +60,22 @@ export default function Layout() {
           name:
             activeFarm?.farmType && activeFarm.farmType !== 'mixed'
               ? `${activeFarm.farmType.charAt(0).toUpperCase() + activeFarm.farmType.slice(1)} Registry`
-              : 'Livestock & Poultry',
+              : t('livestockRegistry'),
           path: '/animals',
           icon: Activity,
         },
       ],
     },
     {
-      label: 'Feed & Nutrition',
+      label: t('feedNutrition'),
       items: [
         {
-          name: 'Feed & Inventory',
+          name: t('feedInventory'),
           path: '/inventory',
           icon: Wheat,
         },
         {
-          name: 'Ration Formulation',
+          name: t('rationFormulation'),
           path: '/ration-planner',
           icon: Scale,
           badge: activeFarm?.farmType === 'poultry' ? 'LP' : 'NRC',
@@ -70,22 +83,27 @@ export default function Layout() {
       ],
     },
     {
-      label: 'Finance & Packages',
+      label: t('financePackages'),
       items: [
         {
-          name: 'Cashbox & Wallets',
+          name: t('cashboxWallets'),
           path: '/cashbox',
           icon: Wallet,
         },
         {
-          name: 'Expense & Ledger',
+          name: t('expenseLedger'),
           path: '/ledger',
           icon: ReceiptText,
         },
         {
-          name: 'My Farms & Packages',
+          name: t('farmsPackages'),
           path: '/farms',
           icon: Package,
+        },
+        {
+          name: t('settingsStaff'),
+          path: '/settings',
+          icon: Shield,
         },
       ],
     },
@@ -144,7 +162,7 @@ export default function Layout() {
           <div className="flex items-center justify-between text-[10px] font-mono uppercase text-slate-400">
             <span className="flex items-center gap-1">
               <Building2 className="w-3 h-3 text-emerald-400" />
-              <span>Active Farm Panel</span>
+              <span>{t('activeFarmPanel')}</span>
             </span>
             <span className="text-emerald-400 font-bold">
               {activeFarm?.farmType?.toUpperCase() || 'COW'}
@@ -334,6 +352,15 @@ export default function Layout() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-mono font-semibold transition cursor-pointer"
+                title="Switch Language (English / বাংলা)"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
+              </button>
               <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-mono font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                 {user?.name || 'Owner'}
@@ -344,7 +371,7 @@ export default function Layout() {
                 title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Logout</span>
+                <span className="hidden sm:inline">{t('logout')}</span>
               </button>
             </div>
           </div>
@@ -352,7 +379,37 @@ export default function Layout() {
 
         {/* Main Content */}
         <main className="flex-1 overflow-x-clip overflow-y-auto p-3 sm:p-6 lg:p-7 max-w-7xl w-full mx-auto">
-          <Outlet />
+          {isExpired && !isBypassRoute ? (
+            <div className="max-w-lg mx-auto mt-10 bg-white border border-rose-200 rounded-sm shadow-sm p-6 text-center space-y-4">
+              <div className="w-12 h-12 rounded-sm bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm bg-rose-100 text-rose-700">
+                  SUBSCRIPTION EXPIRED
+                </span>
+                <h2 className="text-lg font-extrabold text-slate-900 pt-1">
+                  {activeFarm?.name} — Package Expired
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {lang === 'bn'
+                    ? 'এই খামারের প্যাকেজের মেয়াদ শেষ হয়ে গেছে। ডাটা অ্যাক্সেস ও পরিচালনা পুনরায় চালু করতে অনুগ্রহ করে প্যাকেজ রিনিউ করুন।'
+                    : 'This farm panel subscription has expired. Please renew or upgrade your package to unlock livestock, feed, ration, and ledger operations.'}
+                </p>
+              </div>
+              <div className="pt-2 flex items-center justify-center gap-2">
+                <Link
+                  to="/farms"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>{lang === 'bn' ? 'প্যাকেজ রিনিউ করুন' : 'Renew Farm Package'}</span>
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>

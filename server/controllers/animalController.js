@@ -97,6 +97,11 @@ exports.getAnimals = async (req, res, next) => {
     let sql = 'SELECT * FROM animals WHERE ownerId = ?';
     const params = [req.user.id];
 
+    if (req.farmId) {
+      sql += ' AND farmId = ?';
+      params.push(req.farmId);
+    }
+
     if (species && species !== 'all') {
       sql += ' AND species = ?';
       params.push(species.toLowerCase());
@@ -203,11 +208,12 @@ exports.createAnimal = async (req, res, next) => {
 
     const [result] = await pool.query(
       `INSERT INTO animals (
-        ownerId, tagId, name, species, trackingMode, quantity, mortalityCount,
+        ownerId, farmId, tagId, name, species, trackingMode, quantity, mortalityCount,
         breed, gender, ageMonths, ageUnit, ageStartDate, weight, healthStatus, stage, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        req.farmId || null,
         cleanTag,
         name || '',
         normalizedSpecies,

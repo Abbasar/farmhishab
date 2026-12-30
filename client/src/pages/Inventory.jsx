@@ -46,6 +46,7 @@ export default function Inventory() {
     },
     supplier: '',
     notes: '',
+    recordExpense: true,
   };
   const [formData, setFormData] = useState(initialForm);
   const [formError, setFormError] = useState('');
@@ -952,6 +953,25 @@ export default function Inventory() {
               />
             </div>
           </div>
+
+          {!selectedItem && (
+            <label className="flex items-start gap-2.5 p-2.5 rounded-sm bg-emerald-50/70 border border-emerald-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.recordExpense)}
+                onChange={(e) => setFormData({ ...formData, recordExpense: e.target.checked })}
+                className="mt-0.5 rounded-sm border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span className="text-[11px] text-emerald-950 leading-snug">
+                <strong className="font-semibold block">
+                  Auto-record feed purchase expense in Ledger &amp; deduct from Default Cashbox
+                </strong>
+                <span className="text-emerald-700 font-mono">
+                  (Stock × Cost/Unit will be logged automatically as a Feed expense)
+                </span>
+              </span>
+            </label>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button

@@ -16,9 +16,10 @@ const {
   updateEggRecord,
   deleteEggRecord,
 } = require('../controllers/animalController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireActiveSubscription } = require('../middleware/authMiddleware');
 
 router.use(protect);
+router.use(requireActiveSubscription);
 
 router.route('/').get(getAnimals).post(createAnimal);
 

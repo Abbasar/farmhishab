@@ -8,8 +8,15 @@ exports.getDashboardStats = async (req, res, next) => {
     const pool = getPool();
     const ownerId = req.user.id;
 
+    const farmId = req.farmId || null;
+
     // 1. Animals
-    const [animals] = await pool.query('SELECT * FROM animals WHERE ownerId = ?', [ownerId]);
+    const [animals] = await pool.query(
+      farmId
+        ? 'SELECT * FROM animals WHERE ownerId = ? AND farmId = ?'
+        : 'SELECT * FROM animals WHERE ownerId = ?',
+      farmId ? [ownerId, farmId] : [ownerId]
+    );
     let totalAnimals = 0;
 
     const speciesBreakdown = {};
@@ -119,8 +126,10 @@ exports.getDashboardStats = async (req, res, next) => {
 
     // 2. Feed & Inventory alerts
     const [lowStockItems] = await pool.query(
-      'SELECT * FROM inventories WHERE ownerId = ? AND stockQuantity <= minThreshold',
-      [ownerId]
+      farmId
+        ? 'SELECT * FROM inventories WHERE ownerId = ? AND farmId = ? AND stockQuantity <= minThreshold'
+        : 'SELECT * FROM inventories WHERE ownerId = ? AND stockQuantity <= minThreshold',
+      farmId ? [ownerId, farmId] : [ownerId]
     );
 
     const feedStockAlerts = {
@@ -145,8 +154,10 @@ exports.getDashboardStats = async (req, res, next) => {
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
     const [monthTransactions] = await pool.query(
-      'SELECT type, amount FROM transactions WHERE ownerId = ? AND date >= ? AND date <= ?',
-      [ownerId, startOfMonth, endOfMonth]
+      farmId
+        ? 'SELECT type, amount FROM transactions WHERE ownerId = ? AND farmId = ? AND date >= ? AND date <= ?'
+        : 'SELECT type, amount FROM transactions WHERE ownerId = ? AND date >= ? AND date <= ?',
+      farmId ? [ownerId, farmId, startOfMonth, endOfMonth] : [ownerId, startOfMonth, endOfMonth]
     );
 
     let monthlyIncome = 0;
@@ -168,8 +179,10 @@ exports.getDashboardStats = async (req, res, next) => {
 
     // Recent 5 transactions
     const [recentRows] = await pool.query(
-      'SELECT * FROM transactions WHERE ownerId = ? ORDER BY date DESC, createdAt DESC LIMIT 5',
-      [ownerId]
+      farmId
+        ? 'SELECT * FROM transactions WHERE ownerId = ? AND farmId = ? ORDER BY date DESC, createdAt DESC LIMIT 5'
+        : 'SELECT * FROM transactions WHERE ownerId = ? ORDER BY date DESC, createdAt DESC LIMIT 5',
+      farmId ? [ownerId, farmId] : [ownerId]
     );
     const recentTransactions = recentRows.map((r) => ({
       ...r,

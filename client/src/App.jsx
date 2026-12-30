@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FarmProvider } from './context/FarmContext';
+import { LanguageProvider } from './context/LanguageContext';
 import Layout from './components/Layout';
 import AdminLayout from './components/AdminLayout';
 import Home from './pages/Home';
@@ -15,6 +16,7 @@ import Ledger from './pages/Ledger';
 import Cashbox from './pages/Cashbox';
 import FarmsPackages from './pages/FarmsPackages';
 import AdminPanel from './pages/AdminPanel';
+import Settings from './pages/Settings';
 
 function RootEntry() {
   const { isAuthenticated, user, loading } = useAuth();
@@ -93,66 +95,69 @@ function PublicRoute({ children }) {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <FarmProvider>
-        <BrowserRouter basename={import.meta.env.BASE_URL}>
-          <Routes>
-            {/* Public Home & Package Store */}
-            <Route path="/" element={<RootEntry />} />
-            <Route path="/home" element={<Home />} />
+    <LanguageProvider>
+      <AuthProvider>
+        <FarmProvider>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <Routes>
+              {/* Public Home & Package Store */}
+              <Route path="/" element={<RootEntry />} />
+              <Route path="/home" element={<Home />} />
 
-            {/* Auth routes */}
-            <Route
-              path="/login"
-              element={
-                <PublicRoute>
-                  <Login />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/register"
-              element={
-                <PublicRoute>
-                  <Register />
-                </PublicRoute>
-              }
-            />
+              {/* Auth routes */}
+              <Route
+                path="/login"
+                element={
+                  <PublicRoute>
+                    <Login />
+                  </PublicRoute>
+                }
+              />
+              <Route
+                path="/register"
+                element={
+                  <PublicRoute>
+                    <Register />
+                  </PublicRoute>
+                }
+              />
 
-            {/* Completely Separate Admin Business Portal */}
-            <Route
-              element={
-                <AdminRoute>
-                  <AdminLayout />
-                </AdminRoute>
-              }
-            >
-              <Route path="/admin" element={<AdminPanel />} />
-            </Route>
+              {/* Completely Separate Admin Business Portal */}
+              <Route
+                element={
+                  <AdminRoute>
+                    <AdminLayout />
+                  </AdminRoute>
+                }
+              >
+                <Route path="/admin" element={<AdminPanel />} />
+              </Route>
 
-            {/* Protected Farmer Workspace Routes */}
-            <Route
-              element={
-                <FarmerRoute>
-                  <Layout />
-                </FarmerRoute>
-              }
-            >
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/animals" element={<Animals />} />
-              <Route path="/panel/:speciesType" element={<Animals />} />
-              <Route path="/inventory" element={<Inventory />} />
-              <Route path="/ration-planner" element={<RationPlanner />} />
-              <Route path="/ledger" element={<Ledger />} />
-              <Route path="/cashbox" element={<Cashbox />} />
-              <Route path="/farms" element={<FarmsPackages />} />
-            </Route>
+              {/* Protected Farmer Workspace Routes */}
+              <Route
+                element={
+                  <FarmerRoute>
+                    <Layout />
+                  </FarmerRoute>
+                }
+              >
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/animals" element={<Animals />} />
+                <Route path="/panel/:speciesType" element={<Animals />} />
+                <Route path="/inventory" element={<Inventory />} />
+                <Route path="/ration-planner" element={<RationPlanner />} />
+                <Route path="/ledger" element={<Ledger />} />
+                <Route path="/cashbox" element={<Cashbox />} />
+                <Route path="/farms" element={<FarmsPackages />} />
+                <Route path="/settings" element={<Settings />} />
+              </Route>
 
-            {/* Catch all fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </FarmProvider>
-    </AuthProvider>
+              {/* Catch all fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </FarmProvider>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

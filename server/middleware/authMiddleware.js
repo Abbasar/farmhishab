@@ -24,7 +24,7 @@ const protect = async (req, res, next) => {
 
     const pool = getPool();
     const [rows] = await pool.query(
-      'SELECT id, name, farmName, email, phone, address, role, createdAt, updatedAt FROM users WHERE id = ?',
+      'SELECT id, name, farmName, email, phone, address, role, parentOwnerId, staffRole, createdAt, updatedAt FROM users WHERE id = ?',
       [decoded.id]
     );
 
@@ -35,7 +35,32 @@ const protect = async (req, res, next) => {
       });
     }
 
-    req.user = rows[0];
+    const user = rows[0];
+    const effectiveOwnerId = user.parentOwnerId || user.id;
+
+    // Resolve active farmId from x-farm-id header (if owned by effectiveOwnerId)
+    let activeFarm = null;
+    const headerFarmId = req.headers['x-farm-id'];
+    if (headerFarmId && user.role !== 'admin') {
+      const [farmRows] = await pool.query(
+        'SELECT * FROM farms WHERE id = ? AND ownerId = ?',
+        [Number(headerFarmId), effectiveOwnerId]
+      );
+      if (farmRows.length > 0) {
+        activeFarm = farmRows[0];
+      }
+    }
+
+    req.user = {
+      ...user,
+      effectiveOwnerId,
+      // Keep req.user.id as effectiveOwnerId for data queries so Staff see their Owner's farm data,
+      // while preserving actorId for self-actions (like changePassword)
+      actorId: user.id,
+      id: effectiveOwnerId,
+    };
+    req.activeFarm = activeFarm;
+    req.farmId = activeFarm ? activeFarm.id : null;
     next();
   } catch (error) {
     console.error('Auth verification error:', error.message);
@@ -46,4 +71,22 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+const requireActiveSubscription = (req, res, next) => {
+  if (!req.activeFarm || req.user?.role === 'admin') {
+    return next();
+  }
+  const f = req.activeFarm;
+  const isExpiredDate = f.expiresAt && new Date(f.expiresAt) < new Date();
+  if (f.packageStatus === 'expired' || isExpiredDate) {
+    return res.status(402).json({
+      success: false,
+      code: 'PACKAGE_EXPIRED',
+      message: `Package for "${f.name}" has expired. Please renew your package to continue.`,
+      farmId: String(f.id),
+      farmName: f.name,
+    });
+  }
+  next();
+};
+
+module.exports = { protect, requireActiveSubscription };

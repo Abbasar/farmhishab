@@ -9,6 +9,7 @@ import {
   ArrowRight,
   AlertCircle,
   CheckCircle2,
+  Printer,
 } from 'lucide-react';
 import api from '../api/axios';
 import Modal from '../components/Modal';
@@ -271,7 +272,15 @@ export default function FarmsPackages() {
                     <ArrowRight className="w-3 h-3" />
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 no-print">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="p-1.5 rounded-sm bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
+                      title="Print Package Invoice"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleOpenAdd(farm)}

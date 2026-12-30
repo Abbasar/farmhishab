@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sprout, Lock, Mail, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Sprout, Lock, Mail, ArrowRight, CheckCircle2, AlertCircle, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
+import Modal from '../components/Modal';
 
 export default function Login() {
   const { login, demoLogin } = useAuth();
@@ -11,6 +13,15 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [fpStep, setFpStep] = useState(1);
+  const [fpEmail, setFpEmail] = useState('');
+  const [fpOtp, setFpOtp] = useState('');
+  const [fpNewPassword, setFpNewPassword] = useState('');
+  const [fpMsg, setFpMsg] = useState('');
+  const [fpError, setFpError] = useState('');
+  const [fpLoading, setFpLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -111,6 +122,22 @@ export default function Login() {
               </div>
             </div>
 
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setFpEmail(email || '');
+                  setFpStep(1);
+                  setFpMsg('');
+                  setFpError('');
+                  setIsForgotOpen(true);
+                }}
+                className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer"
+              >
+                Forgot Password?
+              </button>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -150,6 +177,148 @@ export default function Login() {
           </div>
         </div>
       </div>
+
+      {/* Forgot Password OTP Modal */}
+      <Modal
+        isOpen={isForgotOpen}
+        onClose={() => setIsForgotOpen(false)}
+        title="Reset Password"
+        eyebrow="ACCOUNT RECOVERY"
+        icon={KeyRound}
+        maxWidth="max-w-md"
+      >
+        {fpError && (
+          <div className="mb-3 p-2.5 rounded-sm bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+            <span>{fpError}</span>
+          </div>
+        )}
+        {fpMsg && (
+          <div className="mb-3 p-2.5 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{fpMsg}</span>
+          </div>
+        )}
+
+        {fpStep === 1 ? (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setFpError('');
+              setFpMsg('');
+              setFpLoading(true);
+              try {
+                const res = await api.post('/auth/forgot-password', { email: fpEmail });
+                if (res.data.success) {
+                  setFpMsg(
+                    `${res.data.message}${res.data.demoOtp ? ` (OTP: ${res.data.demoOtp})` : ''}`
+                  );
+                  setFpStep(2);
+                }
+              } catch (err) {
+                setFpError(err.response?.data?.message || 'Failed to send OTP');
+              } finally {
+                setFpLoading(false);
+              }
+            }}
+            className="space-y-3 text-xs"
+          >
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Registered Email Address *
+              </label>
+              <input
+                type="email"
+                required
+                value={fpEmail}
+                onChange={(e) => setFpEmail(e.target.value)}
+                placeholder="farmer@example.com"
+                className="w-full px-3 py-1.5"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsForgotOpen(false)}
+                className="px-3 py-1.5 border border-slate-200 rounded-sm text-slate-700 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={fpLoading}
+                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold cursor-pointer"
+              >
+                {fpLoading ? 'Sending...' : 'Send Reset OTP'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setFpError('');
+              setFpLoading(true);
+              try {
+                const res = await api.post('/auth/reset-password', {
+                  email: fpEmail,
+                  otp: fpOtp,
+                  newPassword: fpNewPassword,
+                });
+                if (res.data.success) {
+                  setFpMsg(res.data.message);
+                  setTimeout(() => setIsForgotOpen(false), 1200);
+                }
+              } catch (err) {
+                setFpError(err.response?.data?.message || 'Failed to reset password');
+              } finally {
+                setFpLoading(false);
+              }
+            }}
+            className="space-y-3 text-xs"
+          >
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">6-Digit OTP *</label>
+              <input
+                type="text"
+                required
+                value={fpOtp}
+                onChange={(e) => setFpOtp(e.target.value)}
+                placeholder="123456"
+                className="w-full px-3 py-1.5 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">New Password *</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={fpNewPassword}
+                onChange={(e) => setFpNewPassword(e.target.value)}
+                placeholder="Min 6 characters"
+                className="w-full px-3 py-1.5"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setFpStep(1)}
+                className="px-3 py-1.5 border border-slate-200 rounded-sm text-slate-700 font-semibold cursor-pointer"
+              >
+                Back
+              </button>
+              <button
+                type="submit"
+                disabled={fpLoading}
+                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm font-semibold cursor-pointer"
+              >
+                {fpLoading ? 'Resetting...' : 'Reset Password'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

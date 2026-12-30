@@ -88,6 +88,10 @@ async function initSchema() {
   `);
 
   await ensureColumn(p, 'users', 'role', "ENUM('farmer', 'admin') DEFAULT 'farmer'");
+  await ensureColumn(p, 'users', 'parentOwnerId', 'INT NULL');
+  await ensureColumn(p, 'users', 'staffRole', "VARCHAR(40) DEFAULT 'owner'");
+  await ensureColumn(p, 'users', 'resetOtp', 'VARCHAR(16) NULL');
+  await ensureColumn(p, 'users', 'resetOtpExpires', 'DATETIME NULL');
 
   // Ensure admin@gmail.com exists with role='admin' and all other accounts (e.g. Mohammad Rahman) are 'farmer'
   try {
@@ -316,6 +320,14 @@ async function initSchema() {
       FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
+
+  // Multi-farm isolation & subscription expiry columns
+  await ensureColumn(p, 'farms', 'expiresAt', 'DATETIME NULL');
+  await ensureColumn(p, 'animals', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'inventories', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'ration_plans', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'transactions', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'cashboxes', 'farmId', 'INT NULL');
 
   schemaInitialized = true;
 }

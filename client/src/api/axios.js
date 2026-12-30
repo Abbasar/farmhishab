@@ -29,12 +29,16 @@ const api = axios.create({
   },
 });
 
-// Interceptor to add auth token
+// Interceptor to add auth token & active farm ID
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('farmhishab_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const activeFarmId = localStorage.getItem('farmhishab_active_farm_id');
+    if (activeFarmId) {
+      config.headers['x-farm-id'] = activeFarmId;
     }
     return config;
   },

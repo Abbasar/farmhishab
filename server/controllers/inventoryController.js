@@ -37,6 +37,11 @@ exports.getInventory = async (req, res, next) => {
     let sql = 'SELECT * FROM inventories WHERE ownerId = ?';
     const params = [req.user.id];
 
+    if (req.farmId) {
+      sql += ' AND farmId = ?';
+      params.push(req.farmId);
+    }
+
     if (category && category !== 'all') {
       sql += ' AND category = ?';
       params.push(category);
@@ -110,10 +115,11 @@ exports.createInventory = async (req, res, next) => {
     } = req.body;
 
     const cleanName = name.trim();
-    const [existing] = await pool.query(
-      'SELECT id FROM inventories WHERE ownerId = ? AND name = ?',
-      [req.user.id, cleanName]
-    );
+    const dupSql = req.farmId
+      ? 'SELECT id FROM inventories WHERE ownerId = ? AND farmId = ? AND name = ?'
+      : 'SELECT id FROM inventories WHERE ownerId = ? AND name = ?';
+    const dupParams = req.farmId ? [req.user.id, req.farmId, cleanName] : [req.user.id, cleanName];
+    const [existing] = await pool.query(dupSql, dupParams);
 
     if (existing.length > 0) {
       return res.status(400).json({
@@ -122,30 +128,60 @@ exports.createInventory = async (req, res, next) => {
       });
     }
 
+    const qtyNum = Number(stockQuantity) || 0;
+    const costNum = Number(costPerKg) || 0;
+
     const [result] = await pool.query(
       `INSERT INTO inventories (
-        ownerId, name, category, stockQuantity, unit, costPerKg, minThreshold,
+        ownerId, farmId, name, category, stockQuantity, unit, costPerKg, minThreshold,
         dryMatter, crudeProtein, metabolizableEnergy, crudeFiber, calcium, phosphorus,
         supplier, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        req.farmId || null,
         cleanName,
         category || 'Energy Grain',
-        Number(stockQuantity) || 0,
+        qtyNum,
         unit || 'kg',
-        Number(costPerKg) || 0,
-        Number(minThreshold) || 50,
-        Number(nutritionalValues?.dryMatter) || 90,
-        Number(nutritionalValues?.crudeProtein) || 10,
-        Number(nutritionalValues?.metabolizableEnergy) || 10,
-        Number(nutritionalValues?.crudeFiber) || 5,
-        Number(nutritionalValues?.calcium) || 0.1,
-        Number(nutritionalValues?.phosphorus) || 0.1,
+        costNum,
+        Number(minThreshold ?? 50),
+        Number(nutritionalValues?.dryMatter ?? 90),
+        Number(nutritionalValues?.crudeProtein ?? 0),
+        Number(nutritionalValues?.metabolizableEnergy ?? 0),
+        Number(nutritionalValues?.crudeFiber ?? 0),
+        Number(nutritionalValues?.calcium ?? 0.1),
+        Number(nutritionalValues?.phosphorus ?? 0.1),
         supplier || '',
         notes || '',
       ]
     );
+
+    if (req.body.recordExpense && qtyNum > 0 && costNum > 0) {
+      const { ensureDefaultCashbox } = require('./cashboxController');
+      const boxes = await ensureDefaultCashbox(pool, req.user.id, req.farmId);
+      const defBox = boxes.find((b) => b.isDefault) || boxes[0];
+      const boxId = req.body.cashboxId ? Number(req.body.cashboxId) : defBox?.id || null;
+      const totalExpense = Number((qtyNum * costNum).toFixed(2));
+      await pool.query(
+        `INSERT INTO transactions (ownerId, farmId, type, category, amount, date, paymentMethod, cashboxId, reference, notes)
+         VALUES (?, ?, 'expense', 'feed_purchase', ?, NOW(), 'cash', ?, '', ?)`,
+        [
+          req.user.id,
+          req.farmId || null,
+          totalExpense,
+          boxId,
+          `Feed purchase: ${qtyNum} ${unit || 'kg'} ${cleanName} @ ৳${costNum}`,
+        ]
+      );
+      if (boxId) {
+        await pool.query('UPDATE cashboxes SET balance = balance - ? WHERE id = ? AND ownerId = ?', [
+          totalExpense,
+          boxId,
+          req.user.id,
+        ]);
+      }
+    }
 
     const [rows] = await pool.query('SELECT * FROM inventories WHERE id = ?', [result.insertId]);
 

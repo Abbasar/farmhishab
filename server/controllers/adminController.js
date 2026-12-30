@@ -221,10 +221,10 @@ exports.updateOrderStatus = async (req, res, next) => {
     const order = orders[0];
     await pool.query('UPDATE package_orders SET status = ? WHERE id = ?', [status, req.params.id]);
 
-    // If approved, activate matching farm
+    // If approved, activate matching farm for 30 days
     if (status === 'approved' && order.userId) {
       await pool.query(
-        `UPDATE farms SET packageStatus = 'active'
+        `UPDATE farms SET packageStatus = 'active', expiresAt = DATE_ADD(NOW(), INTERVAL 30 DAY)
          WHERE ownerId = ? AND name = ?`,
         [order.userId, order.farmName]
       );

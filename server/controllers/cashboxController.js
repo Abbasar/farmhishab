@@ -16,13 +16,17 @@ function formatCashbox(row) {
   };
 }
 
-async function ensureDefaultCashbox(pool, ownerId) {
-  const [rows] = await pool.query(
-    'SELECT * FROM cashboxes WHERE ownerId = ? ORDER BY isDefault DESC, id ASC',
-    [ownerId]
-  );
+async function ensureDefaultCashbox(pool, ownerId, farmId = null) {
+  let sql = 'SELECT * FROM cashboxes WHERE ownerId = ?';
+  const params = [ownerId];
+  if (farmId) {
+    sql += ' AND farmId = ?';
+    params.push(farmId);
+  }
+  sql += ' ORDER BY isDefault DESC, id ASC';
+
+  const [rows] = await pool.query(sql, params);
   if (rows.length > 0) {
-    // Make sure at least one is default
     if (!rows.some((r) => r.isDefault)) {
       await pool.query('UPDATE cashboxes SET isDefault = 1 WHERE id = ?', [rows[0].id]);
       rows[0].isDefault = 1;
@@ -31,9 +35,9 @@ async function ensureDefaultCashbox(pool, ownerId) {
   }
 
   const [res] = await pool.query(
-    `INSERT INTO cashboxes (ownerId, name, type, accountNumber, balance, isDefault, notes)
-     VALUES (?, ?, 'cash', '', 0, 1, 'Default Farm Cashbox')`,
-    [ownerId, 'Main Cashbox (নগদ ক্যাশ)']
+    `INSERT INTO cashboxes (ownerId, farmId, name, type, accountNumber, balance, isDefault, notes)
+     VALUES (?, ?, ?, 'cash', '', 0, 1, 'Default Farm Cashbox')`,
+    [ownerId, farmId || null, 'Main Cashbox (নগদ ক্যাশ)']
   );
   const [created] = await pool.query('SELECT * FROM cashboxes WHERE id = ?', [res.insertId]);
   return created;
@@ -53,7 +57,7 @@ exports.getCashboxes = async (req, res, next) => {
       });
     }
     const pool = getPool();
-    const rows = await ensureDefaultCashbox(pool, req.user.id);
+    const rows = await ensureDefaultCashbox(pool, req.user.id, req.farmId);
     res.status(200).json({
       success: true,
       data: rows.map(formatCashbox),
@@ -69,7 +73,7 @@ exports.getCashboxes = async (req, res, next) => {
 exports.createCashbox = async (req, res, next) => {
   try {
     const pool = getPool();
-    await ensureDefaultCashbox(pool, req.user.id);
+    await ensureDefaultCashbox(pool, req.user.id, req.farmId);
     const { name, type, accountNumber, balance, isDefault, notes } = req.body;
 
     if (!name || !name.trim()) {
@@ -77,14 +81,22 @@ exports.createCashbox = async (req, res, next) => {
     }
 
     if (isDefault) {
-      await pool.query('UPDATE cashboxes SET isDefault = 0 WHERE ownerId = ?', [req.user.id]);
+      if (req.farmId) {
+        await pool.query('UPDATE cashboxes SET isDefault = 0 WHERE ownerId = ? AND farmId = ?', [
+          req.user.id,
+          req.farmId,
+        ]);
+      } else {
+        await pool.query('UPDATE cashboxes SET isDefault = 0 WHERE ownerId = ?', [req.user.id]);
+      }
     }
 
     const [result] = await pool.query(
-      `INSERT INTO cashboxes (ownerId, name, type, accountNumber, balance, isDefault, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO cashboxes (ownerId, farmId, name, type, accountNumber, balance, isDefault, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        req.farmId || null,
         name.trim(),
         type || 'mobile_banking',
         accountNumber || '',

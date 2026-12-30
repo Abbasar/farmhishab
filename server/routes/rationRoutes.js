@@ -8,9 +8,10 @@ const {
   updateRation,
   deleteRation,
 } = require('../controllers/rationController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireActiveSubscription } = require('../middleware/authMiddleware');
 
 router.use(protect);
+router.use(requireActiveSubscription);
 
 router.post('/calculate', calculateRation);
 router.route('/').get(getRations).post(createRation);

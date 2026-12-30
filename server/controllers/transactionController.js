@@ -48,6 +48,11 @@ exports.getTransactions = async (req, res, next) => {
     `;
     const params = [req.user.id];
 
+    if (req.farmId) {
+      sql += ' AND t.farmId = ?';
+      params.push(req.farmId);
+    }
+
     if (type && (type === 'income' || type === 'expense')) {
       sql += ' AND t.type = ?';
       params.push(type);
@@ -135,7 +140,7 @@ exports.createTransaction = async (req, res, next) => {
       notes,
     } = req.body;
 
-    const boxes = await ensureDefaultCashbox(pool, req.user.id);
+    const boxes = await ensureDefaultCashbox(pool, req.user.id, req.farmId);
     let targetBoxId = cashboxId ? Number(cashboxId) : null;
     if (targetBoxId) {
       const owns = boxes.some((b) => Number(b.id) === targetBoxId);
@@ -149,10 +154,11 @@ exports.createTransaction = async (req, res, next) => {
     const numAmount = Number(amount) || 0;
 
     const [result] = await pool.query(
-      `INSERT INTO transactions (ownerId, type, category, amount, date, paymentMethod, cashboxId, relatedAnimalId, reference, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (ownerId, farmId, type, category, amount, date, paymentMethod, cashboxId, relatedAnimalId, reference, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        req.farmId || null,
         type,
         category,
         numAmount,
@@ -322,10 +328,13 @@ exports.deleteTransaction = async (req, res, next) => {
 exports.getFinancialSummary = async (req, res, next) => {
   try {
     const pool = getPool();
-    const [rows] = await pool.query(
-      'SELECT type, category, amount FROM transactions WHERE ownerId = ?',
-      [req.user.id]
-    );
+    let sql = 'SELECT type, category, amount FROM transactions WHERE ownerId = ?';
+    const params = [req.user.id];
+    if (req.farmId) {
+      sql += ' AND farmId = ?';
+      params.push(req.farmId);
+    }
+    const [rows] = await pool.query(sql, params);
 
     let totalIncome = 0;
     let totalExpense = 0;
