@@ -76,6 +76,15 @@ const requireActiveSubscription = (req, res, next) => {
     return next();
   }
   const f = req.activeFarm;
+  if (f.packageStatus === 'pending') {
+    return res.status(402).json({
+      success: false,
+      code: 'PACKAGE_PENDING',
+      message: `Payment for "${f.name}" is pending Admin verification.`,
+      farmId: String(f.id),
+      farmName: f.name,
+    });
+  }
   const isExpiredDate = f.expiresAt && new Date(f.expiresAt) < new Date();
   if (f.packageStatus === 'expired' || isExpiredDate) {
     return res.status(402).json({

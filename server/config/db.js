@@ -328,6 +328,216 @@ async function initSchema() {
   await ensureColumn(p, 'ration_plans', 'farmId', 'INT NULL');
   await ensureColumn(p, 'transactions', 'farmId', 'INT NULL');
   await ensureColumn(p, 'cashboxes', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'package_orders', 'farmId', 'INT NULL');
+  await ensureColumn(p, 'package_orders', 'orderType', "VARCHAR(30) DEFAULT 'purchase'");
+  await ensureColumn(p, 'package_orders', 'senderPhone', "VARCHAR(50) DEFAULT ''");
+
+  try {
+    await p.query(
+      "ALTER TABLE farms MODIFY COLUMN packageStatus ENUM('active', 'trial', 'pending', 'expired') DEFAULT 'active'"
+    );
+  } catch (e) {
+    // ignore if already altered
+  }
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS packages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      slug VARCHAR(80) NOT NULL UNIQUE,
+      name VARCHAR(180) NOT NULL,
+      farmType ENUM('cow', 'buffalo', 'goat', 'sheep', 'poultry', 'mixed') NOT NULL DEFAULT 'cow',
+      monthlyFee DECIMAL(10,2) NOT NULL DEFAULT 499,
+      isFree TINYINT(1) NOT NULL DEFAULT 0,
+      trialDays INT NOT NULL DEFAULT 7,
+      durationDays INT NOT NULL DEFAULT 30,
+      badge VARCHAR(80) DEFAULT '',
+      description TEXT,
+      features JSON,
+      isActive TINYINT(1) NOT NULL DEFAULT 1,
+      sortOrder INT NOT NULL DEFAULT 0,
+      createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  const [pkgCount] = await p.query('SELECT COUNT(*) AS cnt FROM packages');
+  if (Number(pkgCount[0]?.cnt || 0) === 0) {
+    const defaultPackages = [
+      [
+        'dairy_pro',
+        'Dairy & Cattle Package',
+        'cow',
+        499,
+        0,
+        7,
+        30,
+        'MOST POPULAR',
+        'Complete dairy cow, bull fattening & calf management.',
+        JSON.stringify([
+          'Auto-incrementing Daily Age',
+          'Morning & Evening Milk + Fat% Logs',
+          'NRC Dairy Ration Formulation (kcal)',
+          'Vaccination & Booster Alerts',
+          'Default Cashbox + bKash/Nagad Sync',
+        ]),
+        1,
+        1,
+      ],
+      [
+        'poultry_pro',
+        'Poultry Flock Package',
+        'poultry',
+        499,
+        0,
+        7,
+        30,
+        'BROILER & LAYER',
+        'Batch-wise Broiler, Layer & Sonali poultry management.',
+        JSON.stringify([
+          'Batch Bird Count & Mortality Tracking',
+          'Daily Egg & Feed (FCR) Logs',
+          'Least-Cost LP Ration Optimizer (100 kg)',
+          'BLRI Bangladesh Feed Composition Sync',
+          'Default Cashbox + Expense Ledger',
+        ]),
+        1,
+        2,
+      ],
+      [
+        'goat_pro',
+        'Goat Farm Package',
+        'goat',
+        399,
+        0,
+        7,
+        30,
+        'SMALL RUMINANT',
+        'Black Bengal & crossbred goat herd management.',
+        JSON.stringify([
+          'Doe, Buck & Kid Growth Tracking',
+          'Daily Auto-Age & Health Status',
+          'PPR & FMD Vaccination Timeline',
+          'Goat NRC Ration Planner',
+          'Cashbox & Profit/Loss Ledger',
+        ]),
+        1,
+        3,
+      ],
+      [
+        'sheep_pro',
+        'Sheep Farm Package',
+        'sheep',
+        399,
+        0,
+        7,
+        30,
+        'FLOCK & LAMB',
+        'Commercial sheep breeding & fattening panel.',
+        JSON.stringify([
+          'Individual & Flock Tracking',
+          'Auto-Age & Weight Gain Logs',
+          'Vaccination & Deworming History',
+          'Balanced Feed Formulation',
+          'Cashbox & Financial Accounting',
+        ]),
+        1,
+        4,
+      ],
+      [
+        'buffalo_pro',
+        'Buffalo Dairy Package',
+        'buffalo',
+        499,
+        0,
+        7,
+        30,
+        'HIGH-FAT DAIRY',
+        'Specialized buffalo dairy & fattening operations.',
+        JSON.stringify([
+          'High-Fat Milk & Yield Records',
+          'Daily Auto-Age & Health Tracking',
+          'Buffalo NRC Ration Formulation',
+          'Vaccination & Treatment History',
+          'Multi-Wallet Cashbox Sync',
+        ]),
+        1,
+        5,
+      ],
+      [
+        'mixed_pro',
+        'Multi-Species Bundle',
+        'mixed',
+        899,
+        0,
+        7,
+        30,
+        'ALL-IN-ONE',
+        'Run multiple species under one unified farm package.',
+        JSON.stringify([
+          'All Animal Panels Included',
+          'Separate Cattle & Poultry Rationing',
+          'Multi-Cashbox Accounting',
+          'Priority Support',
+        ]),
+        1,
+        6,
+      ],
+    ];
+    await p.query(
+      `INSERT INTO packages (slug, name, farmType, monthlyFee, isFree, trialDays, durationDays, badge, description, features, isActive, sortOrder)
+       VALUES ?`,
+      [defaultPackages]
+    );
+  }
+
+  await p.query(`
+    CREATE TABLE IF NOT EXISTS business_settings (
+      id INT PRIMARY KEY,
+      config JSON NOT NULL,
+      updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  const [setRows] = await p.query('SELECT id FROM business_settings WHERE id = 1');
+  if (!setRows.length) {
+    const defaultSettings = {
+      bkash: {
+        enabled: true,
+        number: '01700-000000',
+        accountType: 'Personal (Send Money)',
+        instructions: 'bKash Send Money করে আপনার Transaction ID (TrxID) নিচে দিন।',
+      },
+      nagad: {
+        enabled: true,
+        number: '01700-000000',
+        accountType: 'Personal (Send Money)',
+        instructions: 'Nagad Send Money করে আপনার Transaction ID (TrxID) নিচে দিন।',
+      },
+      rocket: {
+        enabled: false,
+        number: '',
+        accountType: 'Personal',
+        instructions: '',
+      },
+      bank: {
+        enabled: false,
+        bankName: '',
+        accountName: '',
+        accountNumber: '',
+        branch: '',
+        instructions: '',
+      },
+      defaultTrialDays: 7,
+      allowTrial: true,
+      requireTrxId: true,
+      autoApproveFree: true,
+      supportWhatsapp: '01700-000000',
+      noticeBanner: '',
+    };
+    await p.query('INSERT INTO business_settings (id, config) VALUES (1, ?)', [
+      JSON.stringify(defaultSettings),
+    ]);
+  }
 
   schemaInitialized = true;
 }

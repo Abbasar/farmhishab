@@ -35,10 +35,12 @@ export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
+  const isPending = activeFarm && activeFarm.packageStatus === 'pending';
   const isExpired =
     activeFarm &&
     (activeFarm.packageStatus === 'expired' ||
       (activeFarm.expiresAt && new Date(activeFarm.expiresAt) < new Date()));
+  const isLocked = isPending || isExpired;
   const isBypassRoute =
     location.pathname.startsWith('/farms') || location.pathname.startsWith('/settings');
 
@@ -379,20 +381,24 @@ export default function Layout() {
 
         {/* Main Content */}
         <main className="flex-1 overflow-x-clip overflow-y-auto p-3 sm:p-6 lg:p-7 max-w-7xl w-full mx-auto">
-          {isExpired && !isBypassRoute ? (
+          {isLocked && !isBypassRoute ? (
             <div className="max-w-lg mx-auto mt-10 bg-white border border-rose-200 rounded-sm shadow-sm p-6 text-center space-y-4">
               <div className="w-12 h-12 rounded-sm bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div className="space-y-1">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm bg-rose-100 text-rose-700">
-                  SUBSCRIPTION EXPIRED
+                  {isPending ? 'PAYMENT VERIFICATION PENDING' : 'SUBSCRIPTION EXPIRED'}
                 </span>
                 <h2 className="text-lg font-extrabold text-slate-900 pt-1">
-                  {activeFarm?.name} — Package Expired
+                  {activeFarm?.name} — {isPending ? 'Pending Approval' : 'Package Expired'}
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  {lang === 'bn'
+                  {isPending
+                    ? lang === 'bn'
+                      ? 'আপনার পেমেন্ট তথ্য অ্যাডমিনের যাচাইয়ের জন্য জমা আছে। অ্যাডমিন অনুমোদন করলেই খামার প্যানেল চালু হবে।'
+                      : 'Your payment is pending Admin verification. Your farm panel will unlock as soon as Admin approves the payment.'
+                    : lang === 'bn'
                     ? 'এই খামারের প্যাকেজের মেয়াদ শেষ হয়ে গেছে। ডাটা অ্যাক্সেস ও পরিচালনা পুনরায় চালু করতে অনুগ্রহ করে প্যাকেজ রিনিউ করুন।'
                     : 'This farm panel subscription has expired. Please renew or upgrade your package to unlock livestock, feed, ration, and ledger operations.'}
                 </p>
@@ -403,7 +409,7 @@ export default function Layout() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
                 >
                   <Package className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? 'প্যাকেজ রিনিউ করুন' : 'Renew Farm Package'}</span>
+                  <span>{lang === 'bn' ? 'খামার ও প্যাকেজ দেখুন' : 'View Farms & Packages'}</span>
                 </Link>
               </div>
             </div>

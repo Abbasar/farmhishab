@@ -16,6 +16,7 @@ const cashboxRoutes = require('./routes/cashboxRoutes');
 const farmRoutes = require('./routes/farmRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const staffRoutes = require('./routes/staffRoutes');
+const packageRoutes = require('./routes/packageRoutes');
 
 const app = express();
 
@@ -66,6 +67,7 @@ apiRouter.use('/cashboxes', cashboxRoutes);
 apiRouter.use('/farms', farmRoutes);
 apiRouter.use('/admin', adminRoutes);
 apiRouter.use('/staff', staffRoutes);
+apiRouter.use('/packages', packageRoutes);
 
 // Mount API on both root /api and subpath /farmhishab/api (for cPanel Passenger)
 app.use('/api', apiRouter);

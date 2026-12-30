@@ -8,6 +8,12 @@ const {
   adminUpdateFarm,
   adminUpdateUser,
   adminDeleteUser,
+  getAdminPackages,
+  createPackage,
+  updatePackage,
+  deletePackage,
+  getSettings,
+  updateSettings,
 } = require('../controllers/adminController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -33,5 +39,15 @@ router.put('/orders/:id', protect, requireAdmin, updateOrderStatus);
 router.put('/farms/:id', protect, requireAdmin, adminUpdateFarm);
 router.put('/users/:id', protect, requireAdmin, adminUpdateUser);
 router.delete('/users/:id', protect, requireAdmin, adminDeleteUser);
+
+// Package CRUD
+router.get('/packages', protect, requireAdmin, getAdminPackages);
+router.post('/packages', protect, requireAdmin, createPackage);
+router.put('/packages/:id', protect, requireAdmin, updatePackage);
+router.delete('/packages/:id', protect, requireAdmin, deletePackage);
+
+// Business & Payment Settings
+router.get('/settings', protect, requireAdmin, getSettings);
+router.put('/settings', protect, requireAdmin, updateSettings);
 
 module.exports = router;

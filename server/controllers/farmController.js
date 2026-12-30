@@ -109,27 +109,98 @@ exports.createFarm = async (req, res, next) => {
   try {
     const pool = getPool();
     await ensurePrimaryFarm(pool, req.user.id);
-    const { name, farmType, packagePlan, location } = req.body;
+    const { getBusinessSettings, formatPackage } = require('./packageController');
+    const settings = await getBusinessSettings(pool);
+
+    const { name, farmType, packageId, packagePlan, location, orderType, paymentMethod, senderPhone, transactionId } =
+      req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Farm name is required' });
     }
 
-    const type = farmType || 'cow';
-    const pkg = PACKAGE_CATALOG[type] || PACKAGE_CATALOG.cow;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    let pkg = null;
+    if (packageId) {
+      const [pRows] = await pool.query('SELECT * FROM packages WHERE id = ? OR slug = ? LIMIT 1', [
+        packageId,
+        String(packageId),
+      ]);
+      if (pRows.length) pkg = formatPackage(pRows[0]);
+    }
+    if (!pkg) {
+      const [pRows] = await pool.query(
+        'SELECT * FROM packages WHERE farmType = ? AND isActive = 1 ORDER BY id ASC LIMIT 1',
+        [farmType || 'cow']
+      );
+      if (pRows.length) pkg = formatPackage(pRows[0]);
+    }
+
+    const type = pkg?.farmType || farmType || 'cow';
+    const planSlug = pkg?.slug || packagePlan || PACKAGE_CATALOG[type]?.id || 'dairy_pro';
+    const fee = pkg ? (pkg.isFree ? 0 : pkg.monthlyFee) : PACKAGE_CATALOG[type]?.monthlyFee || 499;
+    const isFreePkg = Boolean(pkg?.isFree) || fee === 0;
+    const requestedTrial = orderType === 'trial';
+
+    if (requestedTrial && settings.allowTrial === false) {
+      return res.status(400).json({
+        success: false,
+        message: 'Free trial is disabled by Admin. Please submit payment to activate.',
+      });
+    }
+
+    if (!isFreePkg && !requestedTrial && settings.requireTrxId !== false) {
+      if (!transactionId || !transactionId.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Payment Transaction ID (TrxID) is required to create a paid farm package.',
+        });
+      }
+    }
+
+    let farmStatus = 'pending';
+    let orderStatus = 'pending';
+    let expiresAt = null;
+    const trialDays = Number(pkg?.trialDays) || Number(settings.defaultTrialDays) || 7;
+    const durationDays = Number(pkg?.durationDays) || 30;
+
+    if (isFreePkg && settings.autoApproveFree !== false) {
+      farmStatus = 'active';
+      orderStatus = 'approved';
+      expiresAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+    } else if (requestedTrial) {
+      farmStatus = 'trial';
+      orderStatus = 'approved';
+      expiresAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
+    }
 
     const [result] = await pool.query(
       `INSERT INTO farms (ownerId, name, farmType, packagePlan, packageStatus, monthlyFee, expiresAt, location, isActive)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [req.user.id, name.trim(), type, planSlug, farmStatus, fee, expiresAt, location || '']
+    );
+
+    const [users] = await pool.query('SELECT name, email, phone FROM users WHERE id = ?', [req.user.id]);
+    const u = users[0] || {};
+    await pool.query(
+      `INSERT INTO package_orders
+        (userId, farmId, orderType, buyerName, buyerEmail, buyerPhone, senderPhone, farmName, farmType, packagePlan, monthlyFee, paymentMethod, transactionId, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
+        result.insertId,
+        isFreePkg ? 'free' : requestedTrial ? 'trial' : 'purchase',
+        u.name || name.trim(),
+        u.email || '',
+        u.phone || '',
+        senderPhone || u.phone || '',
         name.trim(),
         type,
-        packagePlan || pkg.id,
-        pkg.monthlyFee,
-        expiresAt,
-        location || '',
+        planSlug,
+        fee,
+        requestedTrial ? 'trial' : isFreePkg ? 'free' : paymentMethod || 'bkash',
+        transactionId || (requestedTrial ? 'FREE-TRIAL' : isFreePkg ? 'FREE-PLAN' : ''),
+        orderStatus,
+        `Farm ID #${result.insertId}`,
       ]
     );
 
@@ -137,6 +208,106 @@ exports.createFarm = async (req, res, next) => {
     res.status(201).json({
       success: true,
       data: formatFarm(rows[0]),
+      message:
+        farmStatus === 'active'
+          ? 'Free farm package activated!'
+          : farmStatus === 'trial'
+          ? `${trialDays}-day free trial activated!`
+          : 'Payment submitted! Pending Admin verification.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.renewFarm = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const { getBusinessSettings, formatPackage } = require('./packageController');
+    const settings = await getBusinessSettings(pool);
+
+    const [existingRows] = await pool.query(
+      'SELECT * FROM farms WHERE id = ? AND ownerId = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!existingRows.length) {
+      return res.status(404).json({ success: false, message: 'Farm not found' });
+    }
+    const farm = existingRows[0];
+    const { packageId, paymentMethod, senderPhone, transactionId } = req.body;
+
+    let pkg = null;
+    if (packageId) {
+      const [pRows] = await pool.query('SELECT * FROM packages WHERE id = ? OR slug = ? LIMIT 1', [
+        packageId,
+        String(packageId),
+      ]);
+      if (pRows.length) pkg = formatPackage(pRows[0]);
+    } else {
+      const [pRows] = await pool.query('SELECT * FROM packages WHERE slug = ? LIMIT 1', [
+        farm.packagePlan,
+      ]);
+      if (pRows.length) pkg = formatPackage(pRows[0]);
+    }
+
+    const fee = pkg ? (pkg.isFree ? 0 : pkg.monthlyFee) : Number(farm.monthlyFee) || 499;
+    const isFreePkg = Boolean(pkg?.isFree) || fee === 0;
+    const durationDays = Number(pkg?.durationDays) || 30;
+
+    if (!isFreePkg && settings.requireTrxId !== false && (!transactionId || !transactionId.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment Transaction ID (TrxID) is required to submit renewal payment.',
+      });
+    }
+
+    let nextStatus = 'pending';
+    let orderStatus = 'pending';
+    let nextExpires = farm.expiresAt;
+
+    if (isFreePkg && settings.autoApproveFree !== false) {
+      nextStatus = 'active';
+      orderStatus = 'approved';
+      nextExpires = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+    }
+
+    await pool.query(
+      'UPDATE farms SET packagePlan = ?, monthlyFee = ?, packageStatus = ?, expiresAt = ? WHERE id = ?',
+      [pkg?.slug || farm.packagePlan, fee, nextStatus, nextExpires, farm.id]
+    );
+
+    const [users] = await pool.query('SELECT name, email, phone FROM users WHERE id = ?', [req.user.id]);
+    const u = users[0] || {};
+    await pool.query(
+      `INSERT INTO package_orders
+        (userId, farmId, orderType, buyerName, buyerEmail, buyerPhone, senderPhone, farmName, farmType, packagePlan, monthlyFee, paymentMethod, transactionId, status, notes)
+       VALUES (?, ?, 'renewal', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        farm.id,
+        u.name || farm.name,
+        u.email || '',
+        u.phone || '',
+        senderPhone || u.phone || '',
+        farm.name,
+        farm.farmType,
+        pkg?.slug || farm.packagePlan,
+        fee,
+        isFreePkg ? 'free' : paymentMethod || 'bkash',
+        transactionId || (isFreePkg ? 'FREE-RENEW' : ''),
+        orderStatus,
+        `Renewal for Farm ID #${farm.id}`,
+      ]
+    );
+
+    const [rows] = await pool.query('SELECT * FROM farms WHERE id = ?', [farm.id]);
+    res.status(200).json({
+      success: true,
+      data: formatFarm(rows[0]),
+      message:
+        nextStatus === 'active'
+          ? 'Free package renewed!'
+          : 'Renewal payment submitted! Admin will verify and activate shortly.',
     });
   } catch (error) {
     next(error);
@@ -155,19 +326,11 @@ exports.updateFarm = async (req, res, next) => {
     }
 
     const existing = existingRows[0];
-    const nextType = req.body.farmType || existing.farmType;
-    const pkg = PACKAGE_CATALOG[nextType] || PACKAGE_CATALOG.cow;
 
     await pool.query(
-      `UPDATE farms SET
-        name = ?, farmType = ?, packagePlan = ?, packageStatus = ?, monthlyFee = ?, location = ?
-       WHERE id = ? AND ownerId = ?`,
+      'UPDATE farms SET name = ?, location = ? WHERE id = ? AND ownerId = ?',
       [
         req.body.name !== undefined ? req.body.name.trim() : existing.name,
-        nextType,
-        req.body.packagePlan || pkg.id,
-        req.body.packageStatus || existing.packageStatus,
-        req.body.monthlyFee !== undefined ? Number(req.body.monthlyFee) : pkg.monthlyFee,
         req.body.location !== undefined ? req.body.location : existing.location,
         req.params.id,
         req.user.id,
