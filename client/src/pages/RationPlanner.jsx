@@ -70,6 +70,8 @@ export default function RationPlanner() {
   const [reqCP, setReqCP] = useState('13.5');
   const [reqME, setReqME] = useState('135.0');
   const [reqMEUnit, setReqMEUnit] = useState('MJ/day'); // 'MJ/day' | 'MJ/kg' | 'kcal/kg'
+  const [reqMineral, setReqMineral] = useState('2.5');
+  const [reqSalt, setReqSalt] = useState('0.35');
 
   const [selectedIngredients, setSelectedIngredients] = useState([]);
 
@@ -124,17 +126,17 @@ export default function RationPlanner() {
     const f = Number(fat) || 4.0;
     const fcm = m * (0.4 + 0.15 * f);
 
-    // Poultry NRC stage presets
+    // Poultry NRC stage presets (As-Fed: CP%, ME kcal/kg, Mineral%, Salt%)
     if (sp === 'poultry') {
       const poultryTable = {
-        broiler_starter: { dmi: 0.04, cp: 23.0, me: 3000, meUnit: 'kcal/kg' },
-        broiler_grower: { dmi: 0.10, cp: 21.0, me: 3100, meUnit: 'kcal/kg' },
-        broiler_finisher: { dmi: 0.16, cp: 19.0, me: 3200, meUnit: 'kcal/kg' },
-        layer_starter: { dmi: 0.035, cp: 20.0, me: 2900, meUnit: 'kcal/kg' },
-        layer_grower: { dmi: 0.075, cp: 16.0, me: 2750, meUnit: 'kcal/kg' },
-        layer_peak: { dmi: 0.115, cp: 17.5, me: 2800, meUnit: 'kcal/kg' },
-        sonali_starter: { dmi: 0.03, cp: 21.0, me: 2900, meUnit: 'kcal/kg' },
-        sonali_grower: { dmi: 0.075, cp: 18.0, me: 2850, meUnit: 'kcal/kg' },
+        broiler_starter: { dmi: 0.04, cp: 23.0, me: 3000, meUnit: 'kcal/kg', mineral: 2.5, salt: 0.35 },
+        broiler_grower: { dmi: 0.10, cp: 21.0, me: 3100, meUnit: 'kcal/kg', mineral: 2.2, salt: 0.35 },
+        broiler_finisher: { dmi: 0.16, cp: 19.0, me: 3200, meUnit: 'kcal/kg', mineral: 2.0, salt: 0.35 },
+        layer_starter: { dmi: 0.035, cp: 20.0, me: 2900, meUnit: 'kcal/kg', mineral: 2.5, salt: 0.35 },
+        layer_grower: { dmi: 0.075, cp: 16.0, me: 2750, meUnit: 'kcal/kg', mineral: 2.5, salt: 0.35 },
+        layer_peak: { dmi: 0.115, cp: 17.5, me: 2800, meUnit: 'kcal/kg', mineral: 8.5, salt: 0.35 },
+        sonali_starter: { dmi: 0.03, cp: 21.0, me: 2900, meUnit: 'kcal/kg', mineral: 2.5, salt: 0.35 },
+        sonali_grower: { dmi: 0.075, cp: 18.0, me: 2850, meUnit: 'kcal/kg', mineral: 2.2, salt: 0.35 },
       };
       return poultryTable[stageId] || poultryTable.broiler_grower;
     }
@@ -255,6 +257,8 @@ export default function RationPlanner() {
     setReqCP(String(defs.cp));
     setReqME(String(defs.me));
     setReqMEUnit(defs.meUnit);
+    if (defs.mineral !== undefined) setReqMineral(String(defs.mineral));
+    if (defs.salt !== undefined) setReqSalt(String(defs.salt));
   };
 
   const handleAnimalSelect = (id) => {
@@ -283,10 +287,14 @@ export default function RationPlanner() {
     }
   };
 
+  const isPoultry = species === 'poultry';
+
   const requirements = useMemo(() => {
     const dmiVal = Math.max(0, Number(reqDMI) || 0);
     const cpPctVal = Math.max(0, Number(reqCP) || 0);
     const meVal = Math.max(0, Number(reqME) || 0);
+    const minVal = Math.max(0, Number(reqMineral) || 0);
+    const saltVal = Math.max(0, Number(reqSalt) || 0);
     const cpGrams = Math.round(dmiVal * 1000 * (cpPctVal / 100));
 
     return {
@@ -295,6 +303,8 @@ export default function RationPlanner() {
       cpPercentage: cpPctVal,
       meRaw: meVal,
       meUnit: reqMEUnit,
+      mineralPct: minVal,
+      saltPct: saltVal,
       meMJ:
         reqMEUnit === 'MJ/day'
           ? meVal
@@ -302,7 +312,7 @@ export default function RationPlanner() {
           ? Number((meVal * dmiVal).toFixed(1))
           : Number((meVal * 0.004184 * dmiVal).toFixed(1)),
     };
-  }, [reqDMI, reqCP, reqME, reqMEUnit]);
+  }, [reqDMI, reqCP, reqME, reqMEUnit, reqMineral, reqSalt]);
 
   const formulatedTotals = useMemo(() => {
     let freshKg = 0;
@@ -310,6 +320,13 @@ export default function RationPlanner() {
     let totalCPKg = 0;
     let totalEnergyMJ = 0;
     let totalCost = 0;
+    let mineralKg = 0;
+    let saltKg = 0;
+
+    // First pass for total fresh weight (needed for poultry share %)
+    selectedIngredients.forEach((item) => {
+      freshKg += Number(item.quantityKg) || 0;
+    });
 
     const breakdown = selectedIngredients.map((item) => {
       const qty = Number(item.quantityKg) || 0;
@@ -318,12 +335,31 @@ export default function RationPlanner() {
       const cpPct = Number(item.crudeProtein) || 10;
       const meVal = Number(item.metabolizableEnergy) || 10;
 
-      const itemDM = qty * (dmPct / 100);
+      // For poultry: As-Fed basis (no DM calculation); For cattle/ruminants: Dry Matter basis
+      const itemDM = isPoultry ? qty : qty * (dmPct / 100);
       const itemCP = itemDM * (cpPct / 100);
       const itemME = itemDM * meVal;
+      const itemKcal = Math.round(itemME * 239.006);
       const itemCost = qty * costPerKg;
+      const sharePct = freshKg > 0 ? Number(((qty / freshKg) * 100).toFixed(1)) : 0;
 
-      freshKg += qty;
+      const lowerName = (item.name || '').toLowerCase();
+      const lowerCat = (item.category || '').toLowerCase();
+      if (lowerName.includes('salt') || lowerName.includes('nacl') || lowerName.includes('lobon')) {
+        saltKg += qty;
+      } else if (
+        lowerCat.includes('mineral') ||
+        lowerName.includes('mineral') ||
+        lowerName.includes('calcium') ||
+        lowerName.includes('dcp') ||
+        lowerName.includes('limestone') ||
+        lowerName.includes('oyster') ||
+        lowerName.includes('premix') ||
+        lowerName.includes('shell')
+      ) {
+        mineralKg += qty;
+      }
+
       totalDM += itemDM;
       totalCPKg += itemCP;
       totalEnergyMJ += itemME;
@@ -331,19 +367,27 @@ export default function RationPlanner() {
 
       return {
         ...item,
+        sharePct,
         itemDM: Number(itemDM.toFixed(2)),
         itemCPKg: Number(itemCP.toFixed(3)),
         itemME: Number(itemME.toFixed(1)),
+        itemKcal,
         itemCost: Number(itemCost.toFixed(2)),
       };
     });
 
+    const basisWeight = isPoultry ? freshKg : totalDM;
     const totalCPGrams = Math.round(totalCPKg * 1000);
     const crudeProteinPercentage =
-      totalDM > 0 ? Number(((totalCPKg / totalDM) * 100).toFixed(2)) : 0;
+      basisWeight > 0 ? Number(((totalCPKg / basisWeight) * 100).toFixed(2)) : 0;
     const energyDensityME =
-      totalDM > 0 ? Number((totalEnergyMJ / totalDM).toFixed(2)) : 0;
+      basisWeight > 0 ? Number((totalEnergyMJ / basisWeight).toFixed(2)) : 0;
     const energyDensityKcal = Math.round(energyDensityME * 239.006);
+    const mineralPercentage =
+      freshKg > 0 ? Number(((mineralKg / freshKg) * 100).toFixed(2)) : 0;
+    const saltPercentage =
+      freshKg > 0 ? Number(((saltKg / freshKg) * 100).toFixed(2)) : 0;
+    const costPerKgFeed = freshKg > 0 ? Number((totalCost / freshKg).toFixed(2)) : 0;
     const costPerLiter =
       dailyMilkYield > 0 ? Number((totalCost / dailyMilkYield).toFixed(2)) : 0;
 
@@ -356,10 +400,13 @@ export default function RationPlanner() {
       totalEnergyMJ: Number(totalEnergyMJ.toFixed(1)),
       energyDensityME,
       energyDensityKcal,
+      mineralPercentage,
+      saltPercentage,
+      costPerKgFeed,
       totalCost: Number(totalCost.toFixed(2)),
       costPerLiter,
     };
-  }, [selectedIngredients, dailyMilkYield]);
+  }, [selectedIngredients, dailyMilkYield, isPoultry]);
 
   const dmiRatio = requirements.dmi > 0 ? (formulatedTotals.totalDM / requirements.dmi) * 100 : 100;
   const cpRatio =
@@ -373,6 +420,10 @@ export default function RationPlanner() {
         : reqMEUnit === 'MJ/kg'
         ? (formulatedTotals.energyDensityME / requirements.meRaw) * 100
         : (formulatedTotals.energyDensityKcal / requirements.meRaw) * 100
+      : 100;
+  const mineralRatio =
+    requirements.mineralPct > 0
+      ? (formulatedTotals.mineralPercentage / requirements.mineralPct) * 100
       : 100;
 
   const getAdequacyBadge = (ratio) => {
@@ -662,75 +713,163 @@ export default function RationPlanner() {
           </div>
         </div>
 
-        {/* Editable Target Requirement Inputs (DMI, CP, ME) */}
+        {/* Editable Target Requirement Inputs */}
         <div className="pt-2 border-t border-slate-100">
           <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Animal Requirement Inputs (Enter Target DMI, CP &amp; ME)
+            {isPoultry
+              ? 'Poultry Requirement Inputs (CP %, ME, Mineral % & Salt % — As-Fed Basis)'
+              : 'Ruminant Requirement Inputs (Target DMI, CP % & ME — Dry Matter Basis)'}
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 text-xs">
-              <label className="text-[10px] font-mono uppercase text-slate-600 font-bold block mb-1">
-                Required Dry Matter (DMI kg/day)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={reqDMI}
-                onChange={(e) => setReqDMI(e.target.value)}
-                className="w-full px-2.5 py-1.5 font-mono font-bold text-slate-900"
-              />
-              <span className="text-[10px] font-mono text-slate-500 block mt-1">
-                ~{targetWeight > 0 ? ((Number(reqDMI) / targetWeight) * 100).toFixed(1) : 0}% of body weight
-              </span>
-            </div>
 
-            <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
-              <label className="text-[10px] font-mono uppercase text-emerald-800 font-bold block mb-1">
-                Required Crude Protein (CP %)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                max="100"
-                value={reqCP}
-                onChange={(e) => setReqCP(e.target.value)}
-                className="w-full px-2.5 py-1.5 font-mono font-bold text-emerald-900"
-              />
-              <span className="text-[10px] font-mono text-emerald-700 block mt-1">
-                ≈ {requirements.cpGrams}g CP/day at {reqDMI || 0} kg DMI
-              </span>
-            </div>
-
-            <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
-              <label className="text-[10px] font-mono uppercase text-sky-800 font-bold block mb-1">
-                Required Energy (ME)
-              </label>
-              <div className="flex items-stretch">
+          {isPoultry ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
+                <label className="text-[10px] font-mono uppercase text-emerald-800 font-bold block mb-1">
+                  Required Crude Protein (CP %)
+                </label>
                 <input
                   type="number"
                   step="0.1"
                   min="0"
-                  value={reqME}
-                  onChange={(e) => setReqME(e.target.value)}
-                  className="w-full px-2.5 py-1.5 font-mono font-bold text-sky-900 rounded-r-none border-r-0"
+                  max="100"
+                  value={reqCP}
+                  onChange={(e) => setReqCP(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono font-bold text-emerald-900"
                 />
-                <select
-                  value={reqMEUnit}
-                  onChange={(e) => setReqMEUnit(e.target.value)}
-                  className="px-2 py-1.5 font-mono text-xs bg-white rounded-l-none shrink-0"
-                >
-                  <option value="MJ/day">MJ/day</option>
-                  <option value="MJ/kg">MJ/kg</option>
-                  <option value="kcal/kg">kcal/kg</option>
-                </select>
+                <span className="text-[10px] font-mono text-emerald-700 block mt-1">
+                  NRC Starter: 23% • Grower: 21% • Finisher: 19%
+                </span>
               </div>
-              <span className="text-[10px] font-mono text-sky-700 block mt-1">
-                ≈ {requirements.meMJ} MJ total daily ME
-              </span>
+
+              <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
+                <label className="text-[10px] font-mono uppercase text-sky-800 font-bold block mb-1">
+                  Required Energy (ME)
+                </label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="10"
+                    min="0"
+                    value={reqME}
+                    onChange={(e) => setReqME(e.target.value)}
+                    className="w-full px-2.5 py-1.5 font-mono font-bold text-sky-900 rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={reqMEUnit}
+                    onChange={(e) => setReqMEUnit(e.target.value)}
+                    className="px-2 py-1.5 font-mono text-xs bg-white rounded-l-none shrink-0"
+                  >
+                    <option value="kcal/kg">kcal/kg</option>
+                    <option value="MJ/kg">MJ/kg</option>
+                  </select>
+                </div>
+                <span className="text-[10px] font-mono text-sky-700 block mt-1">
+                  NRC Broiler: 3000–3200 kcal/kg • Layer: 2800
+                </span>
+              </div>
+
+              <div className="p-3 rounded-sm bg-amber-50/70 border border-amber-200 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-mono uppercase text-amber-800 font-bold block mb-1">
+                      Mineral (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={reqMineral}
+                      onChange={(e) => setReqMineral(e.target.value)}
+                      className="w-full px-2 py-1.5 font-mono font-bold text-amber-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-mono uppercase text-amber-800 font-bold block mb-1">
+                      Salt (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0"
+                      max="10"
+                      value={reqSalt}
+                      onChange={(e) => setReqSalt(e.target.value)}
+                      className="w-full px-2 py-1.5 font-mono font-bold text-amber-900"
+                    />
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono text-amber-700 block mt-1">
+                  Premix / DCP / Ca + Common Salt
+                </span>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-sm bg-slate-50 border border-slate-200 text-xs">
+                <label className="text-[10px] font-mono uppercase text-slate-600 font-bold block mb-1">
+                  Required Dry Matter (DMI kg/day)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={reqDMI}
+                  onChange={(e) => setReqDMI(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono font-bold text-slate-900"
+                />
+                <span className="text-[10px] font-mono text-slate-500 block mt-1">
+                  ~{targetWeight > 0 ? ((Number(reqDMI) / targetWeight) * 100).toFixed(1) : 0}% of body weight
+                </span>
+              </div>
+
+              <div className="p-3 rounded-sm bg-emerald-50/70 border border-emerald-200 text-xs">
+                <label className="text-[10px] font-mono uppercase text-emerald-800 font-bold block mb-1">
+                  Required Crude Protein (CP %)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={reqCP}
+                  onChange={(e) => setReqCP(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono font-bold text-emerald-900"
+                />
+                <span className="text-[10px] font-mono text-emerald-700 block mt-1">
+                  ≈ {requirements.cpGrams}g CP/day at {reqDMI || 0} kg DMI
+                </span>
+              </div>
+
+              <div className="p-3 rounded-sm bg-sky-50/70 border border-sky-200 text-xs">
+                <label className="text-[10px] font-mono uppercase text-sky-800 font-bold block mb-1">
+                  Required Energy (ME)
+                </label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={reqME}
+                    onChange={(e) => setReqME(e.target.value)}
+                    className="w-full px-2.5 py-1.5 font-mono font-bold text-sky-900 rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={reqMEUnit}
+                    onChange={(e) => setReqMEUnit(e.target.value)}
+                    className="px-2 py-1.5 font-mono text-xs bg-white rounded-l-none shrink-0"
+                  >
+                    <option value="MJ/day">MJ/day</option>
+                    <option value="MJ/kg">MJ/kg</option>
+                    <option value="kcal/kg">kcal/kg</option>
+                  </select>
+                </div>
+                <span className="text-[10px] font-mono text-sky-700 block mt-1">
+                  ≈ {requirements.meMJ} MJ total daily ME
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -775,11 +914,17 @@ export default function RationPlanner() {
               <tr>
                 <th className="py-2 px-3">Ingredient</th>
                 <th className="py-2 px-3">Category</th>
-                <th className="py-2 px-3 text-center w-32">Fresh (kg)</th>
+                <th className="py-2 px-3 text-center w-32">
+                  {isPoultry ? 'Mix (kg)' : 'Fresh (kg)'}
+                </th>
                 <th className="py-2 px-3 text-right">Cost/kg</th>
-                <th className="py-2 px-3 text-right">DM (kg)</th>
+                <th className="py-2 px-3 text-right">
+                  {isPoultry ? 'Share (%)' : 'DM (kg)'}
+                </th>
                 <th className="py-2 px-3 text-right">CP (kg)</th>
-                <th className="py-2 px-3 text-right">ME (MJ)</th>
+                <th className="py-2 px-3 text-right">
+                  {isPoultry ? 'ME (kcal)' : 'ME (MJ)'}
+                </th>
                 <th className="py-2 px-3 text-right">Cost (৳)</th>
                 <th className="py-2 px-3 text-center w-12">Del</th>
               </tr>
@@ -810,13 +955,13 @@ export default function RationPlanner() {
                       ৳{item.costPerKg}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800">
-                      {item.itemDM}
+                      {isPoultry ? `${item.sharePct}%` : item.itemDM}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700">
                       {item.itemCPKg}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-semibold text-sky-700">
-                      {item.itemME}
+                      {isPoultry ? item.itemKcal.toLocaleString() : item.itemME}
                     </td>
                     <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900">
                       ৳{item.itemCost}
@@ -837,18 +982,24 @@ export default function RationPlanner() {
               <tfoot className="bg-slate-50 font-mono font-bold border-t border-slate-200 text-slate-900">
                 <tr>
                   <td className="py-2.5 px-3 font-sans" colSpan={2}>
-                    Total Daily Ration Intake:
+                    {isPoultry ? 'Total Poultry Feed Batch:' : 'Total Daily Ration Intake:'}
                   </td>
                   <td className="py-2.5 px-3 text-center text-emerald-800">
                     {formulatedTotals.freshKg} kg
                   </td>
-                  <td className="py-2.5 px-3 text-right">—</td>
-                  <td className="py-2.5 px-3 text-right">{formulatedTotals.totalDM} kg</td>
+                  <td className="py-2.5 px-3 text-right">
+                    {isPoultry ? `৳${formulatedTotals.costPerKgFeed}/kg` : '—'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    {isPoultry ? '100%' : `${formulatedTotals.totalDM} kg`}
+                  </td>
                   <td className="py-2.5 px-3 text-right text-emerald-700">
                     {formulatedTotals.crudeProteinPercentage}%
                   </td>
                   <td className="py-2.5 px-3 text-right text-sky-700">
-                    {formulatedTotals.totalEnergyMJ} MJ
+                    {isPoultry
+                      ? `${formulatedTotals.energyDensityKcal} kcal/kg`
+                      : `${formulatedTotals.totalEnergyMJ} MJ`}
                   </td>
                   <td className="py-2.5 px-3 text-right font-black text-emerald-700">
                     ৳{formulatedTotals.totalCost}
@@ -865,34 +1016,68 @@ export default function RationPlanner() {
       <div className="bg-white rounded-sm border border-slate-200 p-4 shadow-xs space-y-3.5">
         <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 pb-2.5">
           <Scale className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Step 3: Nutritional Adequacy vs. Standard Requirement</span>
+          <span>
+            {isPoultry
+              ? 'Step 3: Poultry Ration Adequacy (CP %, ME & Mineral / Salt)'
+              : 'Step 3: Nutritional Adequacy vs. Standard Requirement (DM Basis)'}
+          </span>
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-slate-800">Dry Matter Intake (DMI)</span>
-              {getAdequacyBadge(dmiRatio)}
+          {/* Card 1: For Cattle -> DMI; For Poultry -> Mineral & Salt */}
+          {isPoultry ? (
+            <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-xs text-slate-800">Mineral &amp; Salt (%)</span>
+                {getAdequacyBadge(mineralRatio)}
+              </div>
+              <div className="flex items-baseline justify-between text-xs">
+                <span className="text-slate-500">Formulated Mineral:</span>
+                <span className="font-mono font-extrabold text-base text-amber-700">
+                  {formulatedTotals.mineralPercentage}%
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between text-xs text-slate-500">
+                <span>Req Mineral / Salt:</span>
+                <span className="font-mono font-semibold">
+                  {requirements.mineralPct}% / Salt: {formulatedTotals.saltPercentage}% (Req {requirements.saltPct}%)
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
+                <div
+                  className={`h-2 rounded-xs transition-all duration-300 ${
+                    mineralRatio < 95 ? 'bg-amber-500' : mineralRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.min(mineralRatio, 100)}%` }}
+                />
+              </div>
             </div>
-            <div className="flex items-baseline justify-between text-xs">
-              <span className="text-slate-500">Formulated:</span>
-              <span className="font-mono font-extrabold text-base text-slate-900">
-                {formulatedTotals.totalDM} kg
-              </span>
+          ) : (
+            <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-xs text-slate-800">Dry Matter Intake (DMI)</span>
+                {getAdequacyBadge(dmiRatio)}
+              </div>
+              <div className="flex items-baseline justify-between text-xs">
+                <span className="text-slate-500">Formulated:</span>
+                <span className="font-mono font-extrabold text-base text-slate-900">
+                  {formulatedTotals.totalDM} kg
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between text-xs text-slate-500">
+                <span>Required:</span>
+                <span className="font-mono font-semibold">{requirements.dmi} kg</span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
+                <div
+                  className={`h-2 rounded-xs transition-all duration-300 ${
+                    dmiRatio < 95 ? 'bg-amber-500' : dmiRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.min(dmiRatio, 100)}%` }}
+                />
+              </div>
             </div>
-            <div className="flex items-baseline justify-between text-xs text-slate-500">
-              <span>Required:</span>
-              <span className="font-mono font-semibold">{requirements.dmi} kg</span>
-            </div>
-            <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
-              <div
-                className={`h-2 rounded-xs transition-all duration-300 ${
-                  dmiRatio < 95 ? 'bg-amber-500' : dmiRatio > 115 ? 'bg-blue-500' : 'bg-emerald-500'
-                }`}
-                style={{ width: `${Math.min(dmiRatio, 100)}%` }}
-              />
-            </div>
-          </div>
+          )}
 
           <div className="p-3.5 rounded-sm border border-slate-200 bg-slate-50/60 space-y-2">
             <div className="flex items-center justify-between">
@@ -908,7 +1093,8 @@ export default function RationPlanner() {
             <div className="flex items-baseline justify-between text-xs text-slate-500">
               <span>Required:</span>
               <span className="font-mono font-semibold">
-                {requirements.cpPercentage}% ({requirements.cpGrams}g)
+                {requirements.cpPercentage}%
+                {!isPoultry ? ` (${requirements.cpGrams}g)` : ''}
               </span>
             </div>
             <div className="w-full bg-slate-200 rounded-xs h-2 overflow-hidden">
@@ -960,19 +1146,38 @@ export default function RationPlanner() {
               RATION ECONOMICS &amp; PROFITABILITY
             </span>
             <div className="flex flex-wrap items-baseline gap-4 mt-1">
-              <div>
-                <span className="text-xl font-mono font-black">
-                  ৳{formulatedTotals.totalCost}
-                </span>
-                <span className="text-xs text-slate-400 ml-1.5">daily feed cost / animal</span>
-              </div>
-              {dailyMilkYield > 0 && (
-                <div className="border-l border-slate-700 pl-4">
-                  <span className="text-xl font-mono font-black text-emerald-400">
-                    ৳{formulatedTotals.costPerLiter}
-                  </span>
-                  <span className="text-xs text-slate-400 ml-1.5">feed cost / Liter milk</span>
-                </div>
+              {isPoultry ? (
+                <>
+                  <div>
+                    <span className="text-xl font-mono font-black">
+                      ৳{formulatedTotals.costPerKgFeed}
+                    </span>
+                    <span className="text-xs text-slate-400 ml-1.5">feed cost / kg</span>
+                  </div>
+                  <div className="border-l border-slate-700 pl-4">
+                    <span className="text-xl font-mono font-black text-emerald-400">
+                      ৳{Math.round(formulatedTotals.costPerKgFeed * 50).toLocaleString()}
+                    </span>
+                    <span className="text-xs text-slate-400 ml-1.5">per 50 kg bag</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <span className="text-xl font-mono font-black">
+                      ৳{formulatedTotals.totalCost}
+                    </span>
+                    <span className="text-xs text-slate-400 ml-1.5">daily feed cost / animal</span>
+                  </div>
+                  {dailyMilkYield > 0 && (
+                    <div className="border-l border-slate-700 pl-4">
+                      <span className="text-xl font-mono font-black text-emerald-400">
+                        ৳{formulatedTotals.costPerLiter}
+                      </span>
+                      <span className="text-xs text-slate-400 ml-1.5">feed cost / Liter milk</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
