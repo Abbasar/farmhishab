@@ -335,9 +335,9 @@ export default function RationPlanner() {
     const breakdown = selectedIngredients.map((item) => {
       const qty = Number(item.quantityKg) || 0;
       const costPerKg = Number(item.costPerKg) || 0;
-      const dmPct = Number(item.dryMatter) || 90;
-      const cpPct = Number(item.crudeProtein) || 10;
-      const meVal = Number(item.metabolizableEnergy) || 10;
+      const dmPct = Number(item.dryMatter ?? 90);
+      const cpPct = Number(item.crudeProtein ?? 0);
+      const meVal = Number(item.metabolizableEnergy ?? 0);
 
       // For poultry: As-Fed basis (no DM calculation); For cattle/ruminants: Dry Matter basis
       const itemDM = isPoultry ? qty : qty * (dmPct / 100);
@@ -479,9 +479,9 @@ export default function RationPlanner() {
         category: invItem.category,
         quantityKg: 1,
         costPerKg: invItem.costPerKg,
-        dryMatter: invItem.nutritionalValues?.dryMatter || 90,
-        crudeProtein: invItem.nutritionalValues?.crudeProtein || 12,
-        metabolizableEnergy: invItem.nutritionalValues?.metabolizableEnergy || 11,
+        dryMatter: invItem.nutritionalValues?.dryMatter ?? 90,
+        crudeProtein: invItem.nutritionalValues?.crudeProtein ?? 0,
+        metabolizableEnergy: invItem.nutritionalValues?.metabolizableEnergy ?? 0,
       },
     ]);
   };
@@ -555,9 +555,9 @@ export default function RationPlanner() {
             category: item.category || invMatch?.category || 'Feed',
             quantityKg: item.quantityKg,
             costPerKg: item.costPerKg || invMatch?.costPerKg || 0,
-            dryMatter: invMatch?.nutritionalValues?.dryMatter || 90,
-            crudeProtein: invMatch?.nutritionalValues?.crudeProtein || 12,
-            metabolizableEnergy: invMatch?.nutritionalValues?.metabolizableEnergy || 11,
+            dryMatter: invMatch?.nutritionalValues?.dryMatter ?? 90,
+            crudeProtein: invMatch?.nutritionalValues?.crudeProtein ?? 0,
+            metabolizableEnergy: invMatch?.nutritionalValues?.metabolizableEnergy ?? 0,
           };
         })
       );
