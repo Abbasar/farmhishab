@@ -47,6 +47,31 @@ export default function Inventory() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const defaultNutrientUnits = {
+    dryMatter: '%',
+    crudeProtein: '%',
+    metabolizableEnergy: 'MJ/kg',
+    crudeFiber: '%',
+    calcium: '%',
+    phosphorus: '%',
+  };
+  const [nutrientUnits, setNutrientUnits] = useState(defaultNutrientUnits);
+
+  const convertToPercent = (val, unit) => {
+    const num = Number(val) || 0;
+    if (unit === 'g/kg') return Number((num / 10).toFixed(3));
+    if (unit === 'mg/kg') return Number((num / 10000).toFixed(4));
+    return num;
+  };
+
+  const convertToMJ = (val, unit) => {
+    const num = Number(val) || 0;
+    if (unit === 'kcal/kg') return Number((num * 0.004184).toFixed(2));
+    if (unit === 'Mcal/kg') return Number((num * 4.184).toFixed(2));
+    if (unit === '%') return Number((num * 0.15).toFixed(2)); // TDN% approx to ME MJ/kg
+    return num;
+  };
+
   const [adjustData, setAdjustData] = useState({
     amount: '',
     action: 'add',
@@ -81,6 +106,7 @@ export default function Inventory() {
   };
 
   const handleOpenAdd = (item = null) => {
+    setNutrientUnits(defaultNutrientUnits);
     if (item) {
       setSelectedItem(item);
       setFormData({
@@ -120,10 +146,23 @@ export default function Inventory() {
     setFormError('');
     setSubmitting(true);
     try {
+      const nv = formData.nutritionalValues;
+      const payload = {
+        ...formData,
+        nutritionalValues: {
+          dryMatter: convertToPercent(nv.dryMatter, nutrientUnits.dryMatter),
+          crudeProtein: convertToPercent(nv.crudeProtein, nutrientUnits.crudeProtein),
+          metabolizableEnergy: convertToMJ(nv.metabolizableEnergy, nutrientUnits.metabolizableEnergy),
+          crudeFiber: convertToPercent(nv.crudeFiber, nutrientUnits.crudeFiber),
+          calcium: convertToPercent(nv.calcium, nutrientUnits.calcium),
+          phosphorus: convertToPercent(nv.phosphorus, nutrientUnits.phosphorus),
+        },
+      };
+
       if (selectedItem) {
-        await api.put(`/inventory/${selectedItem._id}`, formData);
+        await api.put(`/inventory/${selectedItem._id}`, payload);
       } else {
-        await api.post('/inventory', formData);
+        await api.post('/inventory', payload);
       }
       setIsAddModalOpen(false);
       fetchInventory();
@@ -486,128 +525,243 @@ export default function Inventory() {
           </div>
 
           <div className="p-3.5 rounded-sm bg-slate-50 border border-slate-200 space-y-2.5">
-            <h4 className="font-mono font-bold text-slate-700 text-[11px] uppercase flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Nutritional Composition (Dry Matter Basis)</span>
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-mono font-bold text-slate-700 text-[11px] uppercase flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Nutritional Composition (Dry Matter Basis)</span>
+              </h4>
+              <span className="text-[10px] font-mono text-slate-500">
+                Auto-converts to % / MJ/kg
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Dry Matter */}
               <div>
-                <label className="block text-slate-600 mb-1">Dry Matter (DM %)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={formData.nutritionalValues.dryMatter}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: { ...formData.nutritionalValues, dryMatter: e.target.value },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Dry Matter (DM)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={formData.nutritionalValues.dryMatter}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: { ...formData.nutritionalValues, dryMatter: e.target.value },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.dryMatter}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, dryMatter: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="%">%</option>
+                    <option value="g/kg">g/kg</option>
+                    <option value="mg/kg">mg/kg</option>
+                  </select>
+                </div>
+                {nutrientUnits.dryMatter !== '%' && (
+                  <span className="text-[10px] font-mono text-emerald-700 block mt-0.5">
+                    = {convertToPercent(formData.nutritionalValues.dryMatter, nutrientUnits.dryMatter)}%
+                  </span>
+                )}
               </div>
 
+              {/* Crude Protein */}
               <div>
-                <label className="block text-slate-600 mb-1">Crude Protein (CP %)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={formData.nutritionalValues.crudeProtein}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        crudeProtein: e.target.value,
-                      },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Crude Protein (CP)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={formData.nutritionalValues.crudeProtein}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: {
+                          ...formData.nutritionalValues,
+                          crudeProtein: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.crudeProtein}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, crudeProtein: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="%">%</option>
+                    <option value="g/kg">g/kg</option>
+                    <option value="mg/kg">mg/kg</option>
+                  </select>
+                </div>
+                {nutrientUnits.crudeProtein !== '%' && (
+                  <span className="text-[10px] font-mono text-emerald-700 block mt-0.5">
+                    = {convertToPercent(formData.nutritionalValues.crudeProtein, nutrientUnits.crudeProtein)}%
+                  </span>
+                )}
               </div>
 
+              {/* Energy (ME) */}
               <div>
-                <label className="block text-slate-600 mb-1">Energy (ME MJ/kg)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={formData.nutritionalValues.metabolizableEnergy}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        metabolizableEnergy: e.target.value,
-                      },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Energy (ME)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={formData.nutritionalValues.metabolizableEnergy}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: {
+                          ...formData.nutritionalValues,
+                          metabolizableEnergy: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.metabolizableEnergy}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, metabolizableEnergy: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="MJ/kg">MJ/kg</option>
+                    <option value="kcal/kg">kcal/kg</option>
+                    <option value="Mcal/kg">Mcal/kg</option>
+                    <option value="%">% (TDN)</option>
+                  </select>
+                </div>
+                {nutrientUnits.metabolizableEnergy !== 'MJ/kg' && (
+                  <span className="text-[10px] font-mono text-sky-700 block mt-0.5">
+                    = {convertToMJ(formData.nutritionalValues.metabolizableEnergy, nutrientUnits.metabolizableEnergy)} MJ/kg
+                  </span>
+                )}
               </div>
 
+              {/* Crude Fiber */}
               <div>
-                <label className="block text-slate-600 mb-1">Crude Fiber (CF %)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  value={formData.nutritionalValues.crudeFiber}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        crudeFiber: e.target.value,
-                      },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Crude Fiber (CF)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={formData.nutritionalValues.crudeFiber}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: {
+                          ...formData.nutritionalValues,
+                          crudeFiber: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.crudeFiber}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, crudeFiber: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="%">%</option>
+                    <option value="g/kg">g/kg</option>
+                    <option value="mg/kg">mg/kg</option>
+                  </select>
+                </div>
+                {nutrientUnits.crudeFiber !== '%' && (
+                  <span className="text-[10px] font-mono text-emerald-700 block mt-0.5">
+                    = {convertToPercent(formData.nutritionalValues.crudeFiber, nutrientUnits.crudeFiber)}%
+                  </span>
+                )}
               </div>
 
+              {/* Calcium */}
               <div>
-                <label className="block text-slate-600 mb-1">Calcium (Ca %)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  value={formData.nutritionalValues.calcium}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: { ...formData.nutritionalValues, calcium: e.target.value },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Calcium (Ca)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.nutritionalValues.calcium}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: { ...formData.nutritionalValues, calcium: e.target.value },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.calcium}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, calcium: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="%">%</option>
+                    <option value="g/kg">g/kg</option>
+                    <option value="mg/kg">mg/kg</option>
+                  </select>
+                </div>
+                {nutrientUnits.calcium !== '%' && (
+                  <span className="text-[10px] font-mono text-emerald-700 block mt-0.5">
+                    = {convertToPercent(formData.nutritionalValues.calcium, nutrientUnits.calcium)}%
+                  </span>
+                )}
               </div>
 
+              {/* Phosphorus */}
               <div>
-                <label className="block text-slate-600 mb-1">Phosphorus (P %)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  value={formData.nutritionalValues.phosphorus}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      nutritionalValues: {
-                        ...formData.nutritionalValues,
-                        phosphorus: e.target.value,
-                      },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 font-mono"
-                />
+                <label className="block text-slate-600 mb-1">Phosphorus (P)</label>
+                <div className="flex items-stretch">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.nutritionalValues.phosphorus}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        nutritionalValues: {
+                          ...formData.nutritionalValues,
+                          phosphorus: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 font-mono rounded-r-none border-r-0"
+                  />
+                  <select
+                    value={nutrientUnits.phosphorus}
+                    onChange={(e) =>
+                      setNutrientUnits({ ...nutrientUnits, phosphorus: e.target.value })
+                    }
+                    className="px-2 py-1.5 font-mono text-xs bg-slate-100 rounded-l-none shrink-0"
+                  >
+                    <option value="%">%</option>
+                    <option value="g/kg">g/kg</option>
+                    <option value="mg/kg">mg/kg</option>
+                  </select>
+                </div>
+                {nutrientUnits.phosphorus !== '%' && (
+                  <span className="text-[10px] font-mono text-emerald-700 block mt-0.5">
+                    = {convertToPercent(formData.nutritionalValues.phosphorus, nutrientUnits.phosphorus)}%
+                  </span>
+                )}
               </div>
             </div>
           </div>
