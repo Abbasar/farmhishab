@@ -405,6 +405,17 @@ export default function RationPlanner() {
     const fedKg = Math.max(0, Number(dailyFedKg) || 0);
     const fedScale = freshKg > 0 ? fedKg / freshKg : 0;
 
+    const breakdownWithToday = breakdown.map((item) => {
+      const qty = Number(item.quantityKg) || 0;
+      const itemCostRaw = qty * (Number(item.costPerKg) || 0);
+      return {
+        ...item,
+        todayKg: Number((qty * fedScale).toFixed(3)),
+        todayGrams: Math.round(qty * fedScale * 1000),
+        todayCost: Number((itemCostRaw * fedScale).toFixed(2)),
+      };
+    });
+
     const fedDM = Number((totalDM * fedScale).toFixed(2));
     const fedCPGrams = Math.round(totalCPKg * fedScale * 1000);
     const fedEnergyMJ = Number((totalEnergyMJ * fedScale).toFixed(1));
@@ -414,7 +425,7 @@ export default function RationPlanner() {
       dailyMilkYield > 0 ? Number((fedCost / dailyMilkYield).toFixed(2)) : 0;
 
     return {
-      breakdown,
+      breakdown: breakdownWithToday,
       freshKg: Number(freshKg.toFixed(2)),
       fedKg: Number(fedKg.toFixed(2)),
       batchDM: Number(totalDM.toFixed(2)),
@@ -1140,6 +1151,57 @@ export default function RationPlanner() {
             </span>
           </div>
         </div>
+
+        {/* Today's Required Ingredient Quantities (Scaled from 100 kg Batch) */}
+        {selectedIngredients.length > 0 && formulatedTotals.freshKg > 0 && (
+          <div className="p-3.5 rounded-sm bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-800">
+                Today&apos;s Required Ingredients (for {formulatedTotals.fedKg} kg fed)
+              </h3>
+              <span className="text-[11px] font-mono text-slate-500">
+                Auto-scaled from {formulatedTotals.freshKg} kg batch
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {formulatedTotals.breakdown.map((item, idx) => (
+                <div
+                  key={item._id || idx}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-sm bg-white border border-slate-200 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">{item.name}</p>
+                    <p className="text-[10px] font-mono text-slate-500">
+                      {item.sharePct}% of batch • ৳{item.todayCost}
+                    </p>
+                  </div>
+                  <div className="text-right font-mono shrink-0">
+                    {item.todayKg >= 1 ? (
+                      <>
+                        <p className="font-extrabold text-emerald-700">
+                          {item.todayKg.toFixed(2)} kg
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {item.todayGrams.toLocaleString()} g
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-extrabold text-emerald-700">
+                          {item.todayGrams.toLocaleString()} g
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {item.todayKg.toFixed(3)} kg
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Step 3: Adequacy Comparison */}
